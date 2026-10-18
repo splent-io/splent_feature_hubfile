@@ -1,0 +1,756 @@
+{# Scripts and styles of the file workbench (dataset.view.scripts). #}
+{% if hubfiles|length > 0 %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/fold/foldgutter.css">
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/mode/simple.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/fold/foldcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/fold/foldgutter.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/fold/indent-fold.min.js"></script>
+
+<style>
+    /* Panels */
+    .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .panel-toggle-icon { transition: transform 0.15s ease-in-out; }
+    .panel-section.panel-collapsed .panel-body { display: none; }
+    .panel-section.panel-collapsed .panel-toggle-icon { transform: rotate(-90deg); }
+    /* Logo matches the chevron button (btn-sm btn-icon ≈ 30px square) so the
+       header row has a consistent visual height. */
+    .panel-header-logo { height: 30px; width: auto; display: block; }
+    /* FactLabel logo is wider (long wordmark "FM Fact Label") — shrink it so
+       the full header (chevron + logo + settings + download + open-with) fits
+       on one line in the narrower col-lg-5 column. */
+    .panel-section[data-panel-key="factlabel"] .panel-header-logo { height: 20px; }
+    .panel-header-title { font-weight: 600; font-size: 0.95rem; }
+    .panel-header-actions { flex-wrap: wrap; }
+
+    /* Meta column */
+    .workbench-meta-card .form-label { letter-spacing: 0.04em; }
+
+    /* LaTeX export option buttons — btn-outline-primary flips to a solid blue
+       background on hover/focus/active, but the heading, muted description and
+       icon inside keep their own fixed colors (text-primary/text-muted), so they
+       become nearly invisible against the blue fill. Force them to white. */
+    .latex-export-option:hover,
+    .latex-export-option:focus,
+    .latex-export-option:active {
+        color: #fff;
+    }
+    .latex-export-option:hover h6,
+    .latex-export-option:hover p,
+    .latex-export-option:hover i,
+    .latex-export-option:focus h6,
+    .latex-export-option:focus p,
+    .latex-export-option:focus i,
+    .latex-export-option:active h6,
+    .latex-export-option:active p,
+    .latex-export-option:active i {
+        color: #fff !important;
+    }
+
+    /* Dataset file tree (folder structure) */
+    .dataset-file-tree { max-height: 320px; overflow-y: auto; }
+    .dataset-file-tree ul { list-style: none; margin: 0; padding: 0; }
+    .dataset-file-tree li { margin: 0; }
+    .dataset-file-tree .tree-children { padding-left: 0.9rem; border-left: 1px solid var(--bs-border-color, #e5e7eb); }
+    .dataset-file-tree .tree-row {
+        display: flex; align-items: center; gap: 0.35rem;
+        padding: 0.15rem 0.3rem; border-radius: 0.35rem; cursor: pointer;
+        white-space: nowrap; overflow: hidden;
+    }
+    .dataset-file-tree .tree-row:hover { background: var(--bs-secondary-bg, #f3f4f6); }
+    .dataset-file-tree .tree-folder > .tree-row { font-weight: 600; color: var(--bs-gray-700, #495057); }
+    .dataset-file-tree .tree-file .tree-row .tree-label { text-overflow: ellipsis; overflow: hidden; }
+    .dataset-file-tree .tree-file.current > .tree-row {
+        background: var(--bs-primary-bg-subtle, #cfe2ff);
+        color: var(--bs-primary-text-emphasis, #052c65); font-weight: 600;
+    }
+    .dataset-file-tree .tree-caret { transition: transform 0.15s ease; flex: 0 0 auto; }
+    .dataset-file-tree .tree-folder.collapsed > .tree-row .tree-caret { transform: rotate(-90deg); }
+    .dataset-file-tree .tree-folder.collapsed > .tree-children { display: none; }
+    .dataset-file-tree .tree-size { margin-left: auto; padding-left: 0.5rem; font-size: 0.9em; opacity: 0.7; flex: 0 0 auto; }
+
+    /* Action list: download-dataset button (from partial) needs to match siblings */
+    .workbench-meta-card .d-grid > .position-relative > button[data-kt-menu-trigger] {
+        width: 100%;
+        justify-content: flex-start;
+    }
+    .workbench-meta-card .d-grid > .position-relative > button[data-kt-menu-trigger] > svg {
+        margin-right: 0.5rem;
+    }
+
+    /* Let the UVL editor breathe a bit more when FactLabel is collapsed.
+       The cap goes on .CodeMirror-scroll (not .CodeMirror) so that with
+       `height: auto` + `viewportMargin: Infinity` the internal scroll
+       viewport kicks in; putting max-height on .CodeMirror itself just
+       clips content at ~line 30 with no scrollbar. */
+    .workbench-panels .CodeMirror-scroll { max-height: 65vh; }
+    .workbench-panels.factlabel-collapsed .CodeMirror-scroll { max-height: 80vh; }
+
+    /* Collapsed column: card shrinks to just the chevron + logo strip, and the
+       other panel grows horizontally to fill the freed space. Body is already
+       hidden via .panel-collapsed elsewhere. */
+    .workbench-panels-grid .col-collapsed {
+        flex: 0 0 auto !important;
+        width: auto !important;
+        max-width: 280px !important;
+    }
+    .workbench-panels-grid:has(.col-collapsed) > :not(.col-collapsed) {
+        flex: 1 1 auto !important;
+        max-width: none !important;
+    }
+    .col-collapsed .panel-header-actions,
+    .col-collapsed #workbench-uvl-size {
+        display: none !important;
+    }
+
+    /* Dataset description toggle */
+    .dataset-description[data-description-collapsed="true"] .dataset-description-body {
+        max-height: 4.2em; overflow: hidden; position: relative;
+        -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent 100%);
+        mask-image: linear-gradient(to bottom, #000 60%, transparent 100%);
+    }
+    .dataset-description[data-description-collapsed="false"] .dataset-description-body { max-height: none; }
+
+    /* CodeMirror — shared. With height: auto + viewportMargin: Infinity,
+       min/max constraints belong on .CodeMirror-scroll; otherwise long
+       files get clipped without a scrollbar. */
+    .CodeMirror {
+        height: auto;
+        font-size: 0.85rem;
+        border-radius: 0 0 0.475rem 0.475rem;
+    }
+    .CodeMirror-scroll {
+        min-height: 360px;
+        max-height: 75vh;
+    }
+    .CodeMirror pre.CodeMirror-line { tab-size: 2; -moz-tab-size: 2; }
+
+    /* Never wrap UVL lines — if a line is wider than the panel, the editor
+       scrolls horizontally. Explicit in case some future rule overrides
+       CodeMirror's defaults. */
+    .workbench-panels .CodeMirror-line,
+    .workbench-panels .CodeMirror pre.CodeMirror-line { white-space: pre !important; }
+    .workbench-panels .CodeMirror-scroll { overflow-x: auto !important; }
+
+    /* CodeMirror — light theme */
+    [data-bs-theme="light"] .CodeMirror {
+        background: #fbfbfd;
+        color: #1f2937;
+    }
+    [data-bs-theme="light"] .CodeMirror-gutters {
+        background: #f3f4f6;
+        border-right: 1px solid #e5e7eb;
+    }
+    [data-bs-theme="light"] .CodeMirror-linenumber { color: #9ca3af; }
+    [data-bs-theme="light"] .CodeMirror-cursor { border-left: 1px solid #111827; }
+    [data-bs-theme="light"] .CodeMirror-selected { background: #dbeafe !important; }
+    [data-bs-theme="light"] .CodeMirror-activeline-background { background: rgba(147, 197, 253, 0.12); }
+    [data-bs-theme="light"] .cm-uvl-keyword { color: #1d4ed8; font-weight: 600; }
+    [data-bs-theme="light"] .cm-uvl-type    { color: #7c3aed; font-weight: 600; }
+    [data-bs-theme="light"] .cm-uvl-atom    { color: #0f766e; }
+    [data-bs-theme="light"] .cm-uvl-string  { color: #b91c1c; }
+    [data-bs-theme="light"] .cm-uvl-comment { color: #6b7280; font-style: italic; }
+    [data-bs-theme="light"] .cm-uvl-number  { color: #c2410c; }
+    [data-bs-theme="light"] .cm-uvl-op      { color: #334155; }
+    [data-bs-theme="light"] .CodeMirror-foldmarker { color: #2563eb; text-shadow: none; }
+
+    /* CodeMirror — dark theme */
+    [data-bs-theme="dark"] .CodeMirror {
+        background: #151521;
+        color: #e5e7eb;
+    }
+    [data-bs-theme="dark"] .CodeMirror-gutters {
+        background: #1e1e2d;
+        border-right: 1px solid #2b2b40;
+    }
+    [data-bs-theme="dark"] .CodeMirror-linenumber { color: #6b7280; }
+    [data-bs-theme="dark"] .CodeMirror-cursor { border-left: 1px solid #f3f4f6; }
+    [data-bs-theme="dark"] .CodeMirror-selected { background: #1e3a8a !important; }
+    [data-bs-theme="dark"] .CodeMirror-activeline-background { background: rgba(59, 130, 246, 0.12); }
+    [data-bs-theme="dark"] .cm-uvl-keyword { color: #60a5fa; font-weight: 600; }
+    [data-bs-theme="dark"] .cm-uvl-type    { color: #c084fc; font-weight: 600; }
+    [data-bs-theme="dark"] .cm-uvl-atom    { color: #34d399; }
+    [data-bs-theme="dark"] .cm-uvl-string  { color: #fca5a5; }
+    [data-bs-theme="dark"] .cm-uvl-comment { color: #9ca3af; font-style: italic; }
+    [data-bs-theme="dark"] .cm-uvl-number  { color: #fdba74; }
+    [data-bs-theme="dark"] .cm-uvl-op      { color: #cbd5e1; }
+    [data-bs-theme="dark"] .CodeMirror-foldmarker { color: #60a5fa; text-shadow: none; }
+
+    /* Hide Bootstrap's dropdown caret on icon-only export button (the icon
+       itself communicates action; caret would look cramped in a 30×30 square). */
+    .panel-header-actions .dropdown-toggle::after { display: none; }
+
+    /* In dark mode, turn the multi-color Flamapy IDE and FM FactLabel logos into
+       a solid white mark so they stay legible on the dark header background. */
+    [data-bs-theme="dark"] #workbench-ide-link img,
+    [data-bs-theme="dark"] #workbench-factlabel-external img,
+    [data-bs-theme="dark"] .panel-section[data-panel-key="factlabel"] .panel-header-logo {
+        filter: brightness(0) invert(1);
+    }
+
+    /* Model picker — styled as a split pill "MODEL | file.uvl" so it reads as a browser, not a label.
+       The black tag + magnifier icon already communicates "clickable browser", so hide Bootstrap's
+       default dropdown caret (it was bleeding into the tag's rounded corner as a weird black teardrop). */
+    .model-picker-btn { min-height: 31px; }
+    .model-picker-btn.dropdown-toggle::after { display: none; }
+    .model-picker-tag { background: #18181b; letter-spacing: 0.04em; font-size: 0.72rem; }
+    .model-picker-name { background: transparent; padding-right: 2rem; position: relative; }
+    .model-picker-name::after {
+        content: "";
+        position: absolute;
+        right: 0.9rem;
+        top: 50%;
+        width: 0; height: 0;
+        border-left: 4px solid transparent;
+        border-right: 4px solid transparent;
+        border-top: 5px solid currentColor;
+        opacity: 0.55;
+        transform: translateY(-50%);
+    }
+    .model-picker-btn:hover .model-picker-name { background: rgba(127,127,127,0.08); }
+    [data-bs-theme="dark"] .model-picker-tag { background: #0f172a; }
+
+    /* Model picker */
+    .model-picker-list .model-picker-item {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 6px 10px; border-radius: 6px; cursor: pointer;
+        font-family: monospace; font-size: 0.85rem;
+    }
+    .model-picker-list .model-picker-item:hover,
+    .model-picker-list .model-picker-item.active-row { background: rgba(127, 127, 127, 0.12); }
+    .model-picker-list .model-picker-item.current { font-weight: 600; color: var(--bs-primary); }
+    .model-picker-list .model-picker-empty { padding: 10px; text-align: center; font-size: 0.85rem; color: #9ca3af; }
+
+    /* FactLabel wrapper — let the page scroll; no inner scrollbar. The SVG is
+       scaled responsively via viewBox (set in renderFactLabelContent) and
+       centered, capped at its natural width so it doesn't blow up on wide screens. */
+    #FMFactLabelWrapper { width: 100%; }
+    #FMFactLabelChart { display: block; margin: 0 auto; height: auto; max-width: 100%; }
+
+    /* Skeleton overlays */
+    .factlabel-skeleton { padding: 0.5rem 0; }
+    .uvl-skeleton { min-height: 360px; }
+    .uvl-skeleton .skeleton-line { font-family: monospace; }
+    .workbench-panels .CodeMirror.is-loading { visibility: hidden; }
+    /* Overlay the UVL skeleton on top of the (hidden) CodeMirror so the
+       panel doesn't double its height while the file is loading. */
+    .panel-section[data-panel-key="uvl"] .panel-body { min-height: 360px; }
+    .panel-section[data-panel-key="uvl"] #uvlSkeleton {
+        position: absolute; inset: 0; z-index: 2;
+    }
+</style>
+
+<script>
+(function defineUvlMode() {
+    if (!window.CodeMirror || !CodeMirror.defineSimpleMode) return;
+    CodeMirror.defineSimpleMode("uvl", {
+        start: [
+            { regex: /\/\/.*/, token: "uvl-comment" },
+            { regex: /"(?:[^\\"]|\\.)*"?/, token: "uvl-string" },
+            { regex: /\b(?:features|constraints|include|namespace|imports|as)\b/, token: "uvl-keyword" },
+            { regex: /\b(?:mandatory|optional|alternative|or|cardinality)\b/, token: "uvl-type" },
+            { regex: /\b(?:Boolean|Integer|Real|String)\b/, token: "uvl-type" },
+            { regex: /\b(?:true|false)\b/, token: "uvl-atom" },
+            { regex: /\b\d+(?:\.\d+)?\b/, token: "uvl-number" },
+            { regex: /(?:=>|<=>|==|!=|<=|>=|&&|\|\||!|=|\+|-|\*|\/|<|>)/, token: "uvl-op" }
+        ],
+        meta: { lineComment: "//" }
+    });
+})();
+
+// ---------- Static workbench state ----------
+const WORKBENCH = window.WORKBENCH = {
+    datasetId: {{ dataset.id }},
+    models: [
+        {% for f in hubfiles %}
+        {
+            id: {{ f.id }},
+            name: {{ f.name | tojson }},
+            directoryPath: {{ f.directory_path | tojson }},
+            relativePath: {{ f.relative_path | tojson }},
+            sizeHuman: {{ f.get_formatted_size() | tojson }},
+            doiViewUrl: {% if dataset.ds_meta_data.dataset_doi %}{{ url_for('hubfile.view_uvl_with_doi', doi=dataset.ds_meta_data.dataset_doi, filename=f.name) | tojson }}{% else %}null{% endif %},
+            unsyncViewUrl: {% if not dataset.ds_meta_data.dataset_doi %}{{ url_for('hubfile.view_unsynchronized_file', dataset_id=dataset.id, file_id=f.id) | tojson }}{% else %}null{% endif %},
+            downloadUrl: {{ url_for('hubfile.download_file', file_id=f.id) | tojson }},
+            {# Export URLs: the UVL itself, plus what the domain features add
+               (flamapy: glencoe, dimacs, splot) through hubfile.workbench.file_urls. #}
+            {% set export_urls = {'uvl': url_for('hubfile.download_file', file_id=f.id)} %}
+            {% for hook in get_template_hooks("hubfile.workbench.file_urls") %}{% set _ = export_urls.update(hook(f) or {}) %}{% endfor %}
+            exportUrls: {{ export_urls | tojson }},
+            latexUrl: {{ url_for('hubfile.to_latex_content', file_id=f.id) | tojson }},
+            latexZipUrl: {{ url_for('hubfile.to_latex_zip', file_id=f.id) | tojson }}
+        }{% if not loop.last %},{% endif %}
+        {% endfor %}
+    ],
+    datasetTitle: {{ dataset.ds_meta_data.title | tojson }},
+    initialFileId: {% if selected_file %}{{ selected_file.id }}{% else %}null{% endif %}
+};
+
+let uvlEditorInstance = null;
+let currentFileId = WORKBENCH.initialFileId;
+// For the side panels of the domain features.
+window.workbenchCurrentFileId = () => currentFileId;
+let keyboardActiveIndex = -1;
+
+document.addEventListener('DOMContentLoaded', function () {
+    feather.replace();
+    if (document.querySelector('#uvlEditor')) {
+        initUvlEditor();
+        initPanelToggles();
+        initThemeSync();
+        initModelPicker();
+        renderFileTree();
+        initPrevNext();
+        initActionButtons();
+        if (currentFileId) {
+            applyFileUi(findModel(currentFileId));
+            fetchAndApplyContent(currentFileId);
+        }
+    }
+    initTooltips();
+});
+
+// ---------- Editor ----------
+const UVL_PLAIN_THRESHOLD_BYTES = 1024 * 1024; // 1 MB: above this, skip syntax highlighting
+
+function initUvlEditor() {
+    const ta = document.getElementById('uvlEditor');
+    if (!ta || !window.CodeMirror) return;
+    ta.classList.remove('d-none');
+    uvlEditorInstance = CodeMirror.fromTextArea(ta, {
+        mode: "uvl",
+        lineNumbers: true,
+        readOnly: true,
+        tabSize: 2,
+        indentUnit: 2,
+        lineWrapping: false,
+        foldGutter: true,
+        gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"]
+    });
+    // Hide CodeMirror until the async fetch lands content; the skeleton
+    // (rendered visible by the template) carries the visual.
+    if (currentFileId) setUvlLoading(true);
+}
+
+function applyUvlContent(text) {
+    if (!uvlEditorInstance) {
+        setUvlLoading(false);
+        return;
+    }
+    const big = (text || '').length > UVL_PLAIN_THRESHOLD_BYTES;
+    uvlEditorInstance.setOption('mode', big ? null : 'uvl');
+    // Defer setValue so the loading skeleton paints first; CodeMirror's
+    // setValue can block the main thread for several seconds on large files.
+    setTimeout(() => {
+        try {
+            if (uvlEditorInstance) {
+                uvlEditorInstance.setValue(text || '');
+                uvlEditorInstance.refresh();
+            }
+        } finally {
+            setUvlLoading(false);
+        }
+    }, 0);
+}
+
+// ---------- Panel collapsing ----------
+function initPanelToggles() {
+    // Every panel on the page (the UVL one, and whatever side panel a domain
+    // feature added) can be collapsed; the state is remembered per panel.
+    const keys = [...document.querySelectorAll('.panel-section[data-panel-key]')].map(el => el.dataset.panelKey);
+    keys.forEach(key => {
+        const storageKey = `uvlhub.wb.panel.${key}.collapsed`;
+        if (localStorage.getItem(storageKey) === '1') setPanelCollapsed(key, true, { persist: false });
+    });
+
+    document.querySelectorAll('.panel-toggle').forEach(btn => {
+        const key = btn.dataset.panelTarget;
+        btn.addEventListener('click', () => {
+            const section = document.querySelector(`.panel-section[data-panel-key="${key}"]`);
+            const next = !section.classList.contains('panel-collapsed');
+            setPanelCollapsed(key, next);
+        });
+    });
+}
+
+function setPanelCollapsed(key, collapsed, opts) {
+    opts = opts || {};
+    const section = document.querySelector(`.panel-section[data-panel-key="${key}"]`);
+    const panels = document.querySelector('.workbench-panels');
+    if (!section || !panels) return;
+
+    section.classList.toggle('panel-collapsed', collapsed);
+    panels.classList.toggle(`${key}-collapsed`, collapsed);
+
+    // Shrink the whole column so the sibling panel can grow horizontally —
+    // collapse is vertical + horizontal, leaving only chevron + logo visible.
+    const colEl = document.querySelector(`[data-panel-col="${key}"]`);
+    if (colEl) colEl.classList.toggle('col-collapsed', collapsed);
+
+    if (opts.persist !== false) {
+        localStorage.setItem(`uvlhub.wb.panel.${key}.collapsed`, collapsed ? '1' : '0');
+    }
+
+    if (!collapsed && key === 'uvl' && uvlEditorInstance) {
+        setTimeout(() => uvlEditorInstance.refresh(), 0);
+    } else if (key !== 'uvl' && uvlEditorInstance) {
+        // UVL gains or loses breathing room; let CodeMirror remeasure.
+        setTimeout(() => uvlEditorInstance.refresh(), 0);
+    }
+    // The panel's owner re-renders it when it opens again.
+    document.dispatchEvent(new CustomEvent('workbench:panel-toggled', {
+        detail: { key, collapsed, fileId: currentFileId }
+    }));
+}
+
+// ---------- Theme sync ----------
+function initThemeSync() {
+    const observer = new MutationObserver(() => {
+        if (uvlEditorInstance) uvlEditorInstance.refresh();
+    });
+    observer.observe(document.documentElement, {
+        attributes: true, attributeFilter: ['data-bs-theme']
+    });
+}
+
+// ---------- Model picker ----------
+function initModelPicker() {
+    const listEl = document.getElementById('model-picker-list');
+    const searchEl = document.getElementById('model-picker-search');
+    const toggleEl = document.getElementById('model-picker-toggle');
+
+    renderPickerList('');
+
+    searchEl.addEventListener('input', e => {
+        keyboardActiveIndex = -1;
+        renderPickerList(e.target.value.trim().toLowerCase());
+    });
+    searchEl.addEventListener('keydown', e => {
+        const items = listEl.querySelectorAll('.model-picker-item');
+        if (!items.length) return;
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            keyboardActiveIndex = Math.min(items.length - 1, keyboardActiveIndex + 1);
+            setActiveRow(items);
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            keyboardActiveIndex = Math.max(0, keyboardActiveIndex - 1);
+            setActiveRow(items);
+        } else if (e.key === 'Enter' && keyboardActiveIndex >= 0) {
+            e.preventDefault();
+            const id = parseInt(items[keyboardActiveIndex].dataset.fileId, 10);
+            selectModel(id);
+            bootstrap.Dropdown.getInstance(toggleEl)?.hide();
+        }
+    });
+
+    toggleEl.addEventListener('shown.bs.dropdown', () => {
+        searchEl.value = '';
+        keyboardActiveIndex = -1;
+        renderPickerList('');
+        searchEl.focus();
+    });
+
+    function setActiveRow(items) {
+        items.forEach(el => el.classList.remove('active-row'));
+        const row = items[keyboardActiveIndex];
+        if (row) {
+            row.classList.add('active-row');
+            row.scrollIntoView({ block: 'nearest' });
+        }
+    }
+}
+
+function renderPickerList(filter) {
+    const listEl = document.getElementById('model-picker-list');
+    const filtered = !filter
+        ? WORKBENCH.models
+        : WORKBENCH.models.filter(m => (m.relativePath || m.name).toLowerCase().includes(filter));
+
+    if (!filtered.length) {
+        listEl.innerHTML = '<div class="model-picker-empty">No matches.</div>';
+        return;
+    }
+
+    // Group by folder so an uploaded directory structure is visible.
+    const groups = new Map();
+    filtered.forEach(m => {
+        const key = m.directoryPath || '';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(m);
+    });
+    const sortedKeys = [...groups.keys()].sort();
+
+    listEl.innerHTML = sortedKeys.map(key => {
+        const header = key
+            ? `<div class="model-picker-folder text-muted small fw-bold px-2 pt-2 pb-1">
+                   <i data-feather="folder" class="me-1" style="width:12px;height:12px;"></i>${escapeHtml(key)}
+               </div>`
+            : '';
+        const rows = groups.get(key).map(m => `
+            <div class="model-picker-item ${m.id === currentFileId ? 'current' : ''}" data-file-id="${m.id}">
+                <span class="text-truncate" title="${escapeAttr(m.relativePath || m.name)}">${escapeHtml(m.name)}</span>
+                <span class="text-muted ms-2 small">${escapeHtml(m.sizeHuman)}</span>
+            </div>
+        `).join('');
+        return header + rows;
+    }).join('');
+    if (window.feather) feather.replace();
+
+    listEl.querySelectorAll('.model-picker-item').forEach(el => {
+        el.addEventListener('click', () => {
+            const id = parseInt(el.dataset.fileId, 10);
+            selectModel(id);
+            bootstrap.Dropdown.getInstance(document.getElementById('model-picker-toggle'))?.hide();
+        });
+    });
+}
+
+// ---------- File tree (folder structure) ----------
+function buildFileTree(models) {
+    const root = { folders: new Map(), files: [] };
+    models.forEach(m => {
+        const parts = (m.directoryPath || '').split('/').filter(Boolean);
+        let node = root;
+        parts.forEach(part => {
+            if (!node.folders.has(part)) node.folders.set(part, { folders: new Map(), files: [] });
+            node = node.folders.get(part);
+        });
+        node.files.push(m);
+    });
+    return root;
+}
+
+function renderTreeNode(node) {
+    const folderNames = [...node.folders.keys()].sort();
+    let html = '';
+    folderNames.forEach(name => {
+        const child = node.folders.get(name);
+        html += `
+            <li class="tree-folder">
+                <div class="tree-row" data-toggle-folder>
+                    <i class="tree-caret" data-feather="chevron-down" style="width:12px;height:12px;"></i>
+                    <i data-feather="folder" style="width:13px;height:13px;"></i>
+                    <span class="tree-label">${escapeHtml(name)}</span>
+                </div>
+                <ul class="tree-children">${renderTreeNode(child)}</ul>
+            </li>`;
+    });
+    node.files.slice().sort((a, b) => a.name.localeCompare(b.name)).forEach(m => {
+        html += `
+            <li class="tree-file ${m.id === currentFileId ? 'current' : ''}" data-file-id="${m.id}">
+                <div class="tree-row" title="${escapeAttr(m.relativePath || m.name)}">
+                    <i data-feather="file-text" style="width:13px;height:13px;"></i>
+                    <span class="tree-label">${escapeHtml(m.name)}</span>
+                    <span class="tree-size">${escapeHtml(m.sizeHuman)}</span>
+                </div>
+            </li>`;
+    });
+    return html;
+}
+
+function renderFileTree() {
+    const treeEl = document.getElementById('file-tree');
+    if (!treeEl) return;
+    treeEl.innerHTML = `<ul>${renderTreeNode(buildFileTree(WORKBENCH.models))}</ul>`;
+    if (window.feather) feather.replace();
+
+    treeEl.querySelectorAll('.tree-file').forEach(el => {
+        el.querySelector('.tree-row').addEventListener('click', () => {
+            selectModel(parseInt(el.dataset.fileId, 10));
+        });
+    });
+    treeEl.querySelectorAll('[data-toggle-folder]').forEach(el => {
+        el.addEventListener('click', () => el.closest('.tree-folder').classList.toggle('collapsed'));
+    });
+
+    const current = treeEl.querySelector('.tree-file.current');
+    if (current) current.scrollIntoView({ block: 'nearest' });
+}
+
+// ---------- Prev / Next ----------
+function initPrevNext() {
+    document.getElementById('workbench-prev').addEventListener('click', () => stepModel(-1));
+    document.getElementById('workbench-next').addEventListener('click', () => stepModel(+1));
+}
+
+function stepModel(delta) {
+    const idx = WORKBENCH.models.findIndex(m => m.id === currentFileId);
+    if (idx === -1) return;
+    const next = WORKBENCH.models[(idx + delta + WORKBENCH.models.length) % WORKBENCH.models.length];
+    selectModel(next.id);
+}
+
+// ---------- Actions ----------
+function initActionButtons() {
+    document.getElementById('workbench-copy-uvl').addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        const content = uvlEditorInstance ? uvlEditorInstance.getValue() : '';
+        navigator.clipboard.writeText(content).then(() => flashCopyFeedback(btn));
+    });
+
+    document.getElementById('workbench-export-menu').addEventListener('click', (e) => {
+        const a = e.target.closest('[data-export]');
+        if (!a) return;
+        e.preventDefault();
+        const fmt = a.dataset.export;
+        const model = findModel(currentFileId);
+        if (!model) return;
+        const url = (model.exportUrls || {})[fmt];
+        if (url) window.location.href = url;
+    });
+
+    document.getElementById('latexCopyButton').addEventListener('click', () => {
+        const codeEl = document.getElementById('latexCodeBlock').querySelector('code');
+        const content = codeEl.textContent;
+        navigator.clipboard.writeText(content).then(() => {
+            const btn = document.getElementById('latexCopyButton');
+            const originalTitle = btn.getAttribute('data-bs-original-title') || btn.getAttribute('title') || 'Copy to clipboard';
+            const tooltip = bootstrap.Tooltip.getOrCreateInstance(btn);
+            tooltip.setContent({ '.tooltip-inner': 'Copied!' });
+            tooltip.show();
+            setTimeout(() => {
+                tooltip.hide();
+                tooltip.setContent({ '.tooltip-inner': originalTitle });
+            }, 1500);
+        }).catch(() => alert('Failed to copy'));
+    });
+
+    document.getElementById('workbench-export-latex').addEventListener('click', (e) => {
+        const model = findModel(currentFileId);
+        if (!model || !model.latexUrl) return;
+
+        const modal = new bootstrap.Modal(document.getElementById('latexExportModal'));
+        modal.show();
+
+        document.getElementById('latexExportViewOption').onclick = () => {
+            fetch(model.latexUrl)
+                .then(r => r.json())
+                .then(data => {
+                    modal.hide();
+                    const viewModal = new bootstrap.Modal(document.getElementById('latexViewModal'));
+                    document.getElementById('latexCodeBlock').querySelector('code').textContent = '\n' + data.content;
+                    viewModal.show();
+                })
+                .catch(err => {
+                    console.error('Error fetching LaTeX content:', err);
+                    alert('Error loading LaTeX content');
+                });
+        };
+
+        document.getElementById('latexExportDownloadOption').onclick = () => {
+            window.location.href = model.latexZipUrl;
+            modal.hide();
+        };
+    });
+
+}
+
+// ---------- Copy feedback ----------
+// Mirrors the DOI copy UX in copy_doi.js: tooltip flips to "Copied!" for a
+// moment, then restores the original title. No button-body swap — keeps the
+// icon-only 30×30 footprint stable.
+function flashCopyFeedback(btn) {
+    if (!btn) return;
+    const originalTitle = btn.getAttribute('data-bs-original-title') || btn.getAttribute('title') || '';
+    const tooltip = bootstrap.Tooltip.getOrCreateInstance(btn);
+    tooltip.setContent({ '.tooltip-inner': 'Copied!' });
+    tooltip.show();
+    setTimeout(() => {
+        tooltip.hide();
+        tooltip.setContent({ '.tooltip-inner': originalTitle });
+    }, 1500);
+}
+
+// ---------- Model selection + fetch ----------
+function findModel(id) { return WORKBENCH.models.find(m => m.id === id); }
+
+function selectModel(fileId) {
+    const model = findModel(fileId);
+    if (!model) return;
+    currentFileId = fileId;
+    applyFileUi(model);
+    fetchAndApplyContent(fileId);
+    pushHistoryFor(model);
+}
+
+function applyFileUi(model) {
+    if (!model) return;
+    document.getElementById('model-picker-current').textContent = model.name;
+    const idx = WORKBENCH.models.findIndex(m => m.id === model.id);
+    document.getElementById('workbench-counter').textContent = `${idx + 1} / ${WORKBENCH.models.length}`;
+    const sizeEl = document.getElementById('workbench-uvl-size');
+    if (sizeEl) sizeEl.textContent = model.sizeHuman;
+    document.title = `${model.name} · ${WORKBENCH.datasetTitle}`;
+
+    const treeEl = document.getElementById('file-tree');
+    if (treeEl) {
+        treeEl.querySelectorAll('.tree-file.current').forEach(el => el.classList.remove('current'));
+        const row = treeEl.querySelector(`.tree-file[data-file-id="${model.id}"]`);
+        if (row) { row.classList.add('current'); row.scrollIntoView({ block: 'nearest' }); }
+    }
+}
+
+function fetchAndApplyContent(fileId) {
+    const url = `/hubfiles/${fileId}/workbench-content`;
+    setUvlLoading(true);
+    // Side panels show their own loading state.
+    document.dispatchEvent(new CustomEvent('workbench:loading', { detail: { fileId } }));
+    fetch(url, { credentials: 'same-origin' })
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(data => {
+            applyUvlContent(data.uvl || '');
+            // Links the domain features put in the panels follow the model.
+            document.querySelectorAll('[data-workbench-href]').forEach(a => {
+                const target = data[a.dataset.workbenchHref];
+                if (target) a.href = target;
+            });
+            document.dispatchEvent(new CustomEvent('workbench:content', { detail: { fileId, data } }));
+        })
+        .catch(err => {
+            console.error('workbench fetch error', err);
+            applyUvlContent(`[Error loading model: ${err}]`);
+            document.dispatchEvent(new CustomEvent('workbench:content', { detail: { fileId, data: null, error: err } }));
+        });
+}
+
+function setUvlLoading(loading) {
+    const sk = document.getElementById('uvlSkeleton');
+    if (sk) sk.classList.toggle('d-none', !loading);
+    const cm = document.querySelector('.workbench-panels .CodeMirror');
+    if (cm) cm.classList.toggle('is-loading', loading);
+}
+
+function pushHistoryFor(model) {
+    const target = model.doiViewUrl || model.unsyncViewUrl;
+    if (target) history.pushState({ fileId: model.id }, '', target);
+}
+
+window.addEventListener('popstate', (e) => {
+    if (e.state && e.state.fileId) {
+        const model = findModel(e.state.fileId);
+        if (model) {
+            currentFileId = model.id;
+            applyFileUi(model);
+            fetchAndApplyContent(model.id);
+        }
+    }
+});
+
+// ---------- Tooltips ----------
+function initTooltips() {
+    const triggers = document.querySelectorAll('[data-bs-toggle="tooltip"]');
+    triggers.forEach(el => {
+        if (!bootstrap.Tooltip.getInstance(el)) new bootstrap.Tooltip(el);
+    });
+}
+
+// ---------- Helpers ----------
+function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function escapeAttr(s) { return escapeHtml(s); }
+</script>
+{% endif %}

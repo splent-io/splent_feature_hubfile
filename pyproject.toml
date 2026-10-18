@@ -1,0 +1,75 @@
+[build-system]
+requires = ["setuptools>=80.3.1", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "splent_feature_hubfile"
+version = "0.0.1"
+readme = "README.md"
+requires-python = ">=3.13"
+
+dependencies = [
+    "requests",
+    "flask-cors==6.0.2",
+]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+exclude = ["*.tests", "*.tests.*"]
+
+[tool.splent]
+cli_version = "1.25.1"
+
+# ── Feature Contract (auto-generated) ────────────────────────────────────────
+# Do not edit manually — re-run `splent feature:contract --write` to refresh.
+# Preserved across refreshes: description, category, tags, env,
+# requires.features_manual (dependencies invisible to static analysis)
+# and provides.routes_manual (routes built from configuration at
+# registration time, which have no literal path to find in source).
+[tool.splent.contract]
+description = "The files of a uvlhub dataset: storage, upload staging, view, raw and download, LaTeX export and the file workbench of the dataset page"
+archetype = "full"
+
+[tool.splent.contract.provides]
+routes     = ["/datasets/unsynchronized/<int:dataset_id>/files/<int:file_id>", "/doi/<path:doi>/files/<string:filename>", "/doi/<path:doi>/files/raw/<path:filename>", "/doi/<path:doi>/files/raw/<path:filename>/", "/hubfile/clear_temp", "/hubfile/delete", "/hubfile/list-github-files", "/hubfile/to_latex/<int:file_id>", "/hubfile/to_latex_zip/<int:file_id>", "/hubfile/upload", "/hubfile/upload-github", "/hubfiles/<int:file_id>/workbench-content", "/hubfiles/download/<int:file_id>", "/hubfiles/raw/<int:file_id>/<path:filename>"]
+blueprints = ["hubfile_bp"]
+models     = ["Hubfile", "HubfileDownloadRecord", "HubfileViewRecord"]
+commands   = []
+hooks      = ["dataset.view.meta", "dataset.view.scripts", "dataset.view.workbench"]
+services   = ["HubfileDownloadRecordService", "HubfileService", "HubfileViewRecordService", "UploadIngestService"]
+signals    = ["hubfile-created", "hubfile-downloaded", "hubfile-viewed"]
+translations = []
+docker     = []
+
+[tool.splent.contract.requires]
+features = ["auth", "dataset"]
+env_vars = ["HUBFILE_TASKS_MODE", "WORKING_DIR"]
+signals  = []
+
+[tool.splent.contract.extensible]
+services  = ["HubfileDownloadRecordService", "HubfileService", "HubfileViewRecordService", "UploadIngestService"]
+templates = ["hooks/file_tree.html", "hooks/workbench.html", "hooks/workbench_scripts.html"]
+models    = ["Hubfile", "HubfileDownloadRecord", "HubfileViewRecord"]
+hooks     = ["dataset.view.meta", "dataset.view.scripts", "dataset.view.workbench", "hubfile.workbench.export_items", "hubfile.workbench.file_urls", "hubfile.workbench.side_panel", "hubfile.workbench.uvl_actions"]
+routes    = true
+
+# ── Configuration ─────────────────────────────────────────────────────────────
+# What this feature reads from the environment, and what it falls back to.
+# One line per variable, the value being the default.
+#
+# This is where a default belongs, whether or not the feature ships a
+# container: docker/.env.example only exists for features that bring a
+# service, and a setting is not infrastructure. A product overrides any of
+# these in its own [tool.splent.config]; it never copies the ones it agrees
+# with. `splent product:env --merge` and `splent product:build` both read
+# this, so dev and deploy see the same values.
+#
+# Types map to what an env file can hold: true becomes "true", a list
+# becomes a comma separated string. Keys ending in _HOST_PORT get the
+# product's port offset, so two products can run at once.
+[tool.splent.config]
+HUBFILE_TASKS_MODE = ""
