@@ -26,6 +26,7 @@ from splent_io.splent_feature_hubfile.repositories import (
     HubfileViewRecordRepository,
 )
 from splent_io.splent_feature_hubfile.signals import hubfile_downloaded, hubfile_viewed
+from splent_io.splent_feature_hubfile.storage import dataset_dir
 
 UUID_PREFIX_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}_"
@@ -47,13 +48,9 @@ class HubfileService(BaseService):
     def get_path_by_hubfile(self, hubfile: Hubfile) -> str:
         hubfile_user = self.get_owner_user_by_hubfile(hubfile)
         hubfile_dataset = self.get_dataset_by_hubfile(hubfile)
-        working_dir = os.getenv("WORKING_DIR")
 
         path = os.path.join(
-            working_dir,
-            "uploads",
-            f"user_{hubfile_user.id}",
-            f"dataset_{hubfile_dataset.id}",
+            dataset_dir(hubfile_user.id, hubfile_dataset.id),
             "uvl",
             *(hubfile.directory_path.split("/") if hubfile.directory_path else ()),
             hubfile.name,

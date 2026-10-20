@@ -81,12 +81,11 @@ class Hubfile(db.Model):
         )
 
     def get_full_path(self) -> str:
+        from splent_io.splent_feature_hubfile.storage import dataset_dir
+
         segments = tuple(self.directory_path.split("/")) if self.directory_path else ()
         return os.path.join(
-            os.getenv("WORKING_DIR", ""),
-            "uploads",
-            f"user_{self.dataset.user_id}",
-            f"dataset_{self.dataset_id}",
+            dataset_dir(self.dataset.user_id, self.dataset_id),
             "uvl",
             *segments,
             self.name,
