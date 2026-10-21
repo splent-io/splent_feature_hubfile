@@ -47,7 +47,7 @@ translations = []
 docker     = []
 
 [tool.splent.contract.requires]
-features = ["auth", "dataset"]
+features = ["auth", "dataset>=0.1.1"]
 env_vars = ["HUBFILE_TASKS_MODE"]
 signals  = []
 

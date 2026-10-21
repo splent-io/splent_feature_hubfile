@@ -1,21 +1,13 @@
 """Where the hub keeps its files.
 
-The app serves them behind an access check, so they live under the product's
-protected uploads directory, which production mounts as a volume, in the
-layout uvlhub used: <root>/user_<owner>/dataset_<id>/<format>/<path>.
-hubfile owns this layout; dataset, featuremodel and the format writers ask
-it instead of building the path themselves.
+They live in their dataset's folder, whose layout the dataset feature owns
+(splent_feature_dataset.storage): <root>/user_<owner>/dataset_<id>/<format>/<path>,
+under the product's protected uploads directory. This module hands those
+helpers on, so hubfile and the features above it (featuremodel, the format
+writers) keep asking here, and the dependency runs one way, hubfile on
+dataset.
 """
 
-import os
+from splent_io.splent_feature_dataset.storage import dataset_dir, storage_root
 
-from splent_framework.utils.path_utils import protected_uploads_dir
-
-
-def storage_root() -> str:
-    return os.path.join(protected_uploads_dir(), "hubfile")
-
-
-def dataset_dir(user_id: int, dataset_id: int) -> str:
-    """One folder per format inside (uvl, glencoe, dimacs, splot)."""
-    return os.path.join(storage_root(), f"user_{user_id}", f"dataset_{dataset_id}")
+__all__ = ["dataset_dir", "storage_root"]

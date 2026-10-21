@@ -14,6 +14,22 @@ product starts. What this feature provides and requires is listed in the
 splent feature:add splent_feature_hubfile
 ```
 
+## Where the files live
+
+A file lives in its dataset's folder, under the product's protected uploads
+directory.
+
+```text
+<PROTECTED_UPLOADS_DIR>/hubfile/user_<owner>/dataset_<id>/<format>/<path>
+```
+
+The dataset feature owns that layout (`splent_feature_dataset.storage`),
+since deleting, zipping and moving a dataset all work on the folder.
+`splent_feature_hubfile.storage` hands the same `storage_root` and
+`dataset_dir` on, so this feature and the ones above it (featuremodel, the
+format writers) keep asking it. That is why the contract requires
+`dataset>=0.1.1`, the first release with the layout.
+
 ## Develop
 
 ```bash
