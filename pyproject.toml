@@ -40,7 +40,7 @@ routes     = ["/datasets/unsynchronized/<int:dataset_id>/files/<int:file_id>", "
 blueprints = ["hubfile_bp"]
 models     = ["Hubfile", "HubfileDownloadRecord", "HubfileViewRecord"]
 commands   = []
-hooks      = ["dataset.view.meta", "dataset.view.scripts", "dataset.view.workbench"]
+hooks      = ["dataset.form.scripts", "dataset.view.meta", "dataset.view.scripts", "dataset.view.workbench"]
 services   = ["HubfileDownloadRecordService", "HubfileService", "HubfileViewRecordService", "UploadIngestService"]
 signals    = ["hubfile-created", "hubfile-downloaded", "hubfile-viewed"]
 translations = []
@@ -55,7 +55,7 @@ signals  = []
 services  = ["HubfileDownloadRecordService", "HubfileService", "HubfileViewRecordService", "UploadIngestService"]
 templates = ["hooks/file_tree.html", "hooks/workbench.html", "hooks/workbench_scripts.html"]
 models    = ["Hubfile", "HubfileDownloadRecord", "HubfileViewRecord"]
-hooks     = ["dataset.view.meta", "dataset.view.scripts", "dataset.view.workbench", "hubfile.workbench.export_items", "hubfile.workbench.file_urls", "hubfile.workbench.side_panel", "hubfile.workbench.uvl_actions"]
+hooks     = ["dataset.form.scripts", "dataset.view.meta", "dataset.view.scripts", "dataset.view.workbench", "hubfile.workbench.export_items", "hubfile.workbench.file_urls", "hubfile.workbench.side_panel", "hubfile.workbench.uvl_actions"]
 routes    = true
 
 # ── Configuration ─────────────────────────────────────────────────────────────

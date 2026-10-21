@@ -5,7 +5,10 @@ feature fills it:
 
 - dataset.view.meta: the file tree in the metadata column,
 - dataset.view.workbench: the model picker, the UVL panel and its exports,
-- dataset.view.scripts: CodeMirror and the workbench's own script.
+- dataset.view.scripts: CodeMirror and the workbench's own script,
+- dataset.form.scripts: this feature's bundle on the upload and edit form,
+  ahead of dataset's own, which turns the upload step into a dropzone that
+  stages the files here.
 
 The workbench in turn leaves room for the domain features (flamapy,
 factlabel), so the hub never imports them:
@@ -20,7 +23,8 @@ On the page, the workbench script sends workbench:loading, workbench:content
 and workbench:panel-toggled events for the side panels to follow.
 """
 
-from flask import g, render_template
+from flask import g, render_template, url_for
+from markupsafe import Markup
 
 from splent_framework.hooks.template_hooks import register_template_hook
 
@@ -54,6 +58,12 @@ def workbench_scripts(dataset):
     return render_template("hooks/workbench_scripts.html", **_context(dataset))
 
 
+def form_scripts():
+    src = url_for("hubfile.assets", subfolder="dist", filename="hubfile.bundle.js")
+    return Markup('<script src="{}"></script>').format(src)
+
+
 register_template_hook("dataset.view.meta", file_tree, order=10)
 register_template_hook("dataset.view.workbench", workbench)
 register_template_hook("dataset.view.scripts", workbench_scripts)
+register_template_hook("dataset.form.scripts", form_scripts)

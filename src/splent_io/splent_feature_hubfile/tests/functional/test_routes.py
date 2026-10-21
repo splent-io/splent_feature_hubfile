@@ -241,6 +241,26 @@ def test_latex_of_a_missing_file_is_404(test_client):
 # ── Upload staging ───────────────────────────────────────────────────────────
 
 
+def test_the_upload_form_loads_the_dropzone_through_datasets_slot(
+    test_client, make_user, login, storage
+):
+    # dataset's form names no hubfile script. This feature puts its bundle
+    # in the dataset.form.scripts slot, which comes ahead of dataset's own.
+    from splent_io.splent_feature_hubfile.hooks import form_scripts
+
+    with test_client.application.app_context():
+        make_user()
+    login()
+
+    body = test_client.get("/datasets/upload").data.decode()
+
+    assert form_scripts in get_template_hooks("dataset.form.scripts")
+    assert '<script src="/hubfile/dist/hubfile.bundle.js' in body
+    assert body.index("/hubfile/dist/hubfile.bundle.js") < body.index(
+        "/dataset/dist/dataset.bundle.js"
+    )
+
+
 def test_upload_requires_login_a_file_and_a_uuid(
     test_client, make_user, login, storage
 ):

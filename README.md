@@ -30,6 +30,18 @@ since deleting, zipping and moving a dataset all work on the folder.
 format writers) keep asking it. That is why the contract requires
 `dataset>=0.1.1`, the first release with the layout.
 
+## What it adds to the dataset pages
+
+dataset names none of the features above it. It opens slots, and this
+feature fills them from `hooks.py`.
+
+| Slot | What goes in |
+|------|--------------|
+| `dataset.form.scripts` | The bundle of the upload dropzone, ahead of dataset's own on the upload and edit form |
+| `dataset.view.meta` | The file tree of the dataset page |
+| `dataset.view.workbench` | The model picker, the UVL panel and its exports |
+| `dataset.view.scripts` | CodeMirror and the workbench's script |
+
 ## Develop
 
 ```bash
