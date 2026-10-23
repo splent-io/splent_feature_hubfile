@@ -5,8 +5,12 @@ Run with:  splent feature:test splent_feature_hubfile --e2e
 (needs the seeded sample datasets and files: splent db:seed)
 """
 
+import time
+import zipfile
+
 import pytest
 from selenium.webdriver.common.by import By
+from selenium.webdriver.remote.file_detector import LocalFileDetector
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from splent_framework.environment.host import get_host_for_selenium_testing
@@ -62,3 +66,200 @@ def test_the_latex_export_shows_the_code(browser):
         "\\usepackage{uvlhighlight}"
         in browser.find_element(By.ID, "latexCodeBlock").text
     )
+
+
+# ── The upload zone of dataset's form ────────────────────────────────────────
+#
+# These sign in as the seeded user1 and delete the dataset they create.
+
+SEEDED_USER = ("user1@example.com", "1234")
+NEXT = "[data-stepper-action=next]"
+MODEL = "features\n    Pizza\n        optional\n            Cheese\n"
+
+
+def _click(browser, element):
+    # Instantly: Bootstrap scrolls smoothly, and a click aimed while the page
+    # still moves lands on whatever is there by then.
+    browser.execute_script(
+        "arguments[0].scrollIntoView({block: 'center', behavior: 'instant'});", element
+    )
+    time.sleep(0.3)
+    element.click()
+
+
+def _upload_step(browser):
+    """Sign in, open the upload form as a draft and go to its upload step."""
+    host = get_host_for_selenium_testing()
+    browser.file_detector = LocalFileDetector()
+    browser.get(f"{host}/login")
+    browser.find_element(By.NAME, "email").send_keys(SEEDED_USER[0])
+    browser.find_element(By.NAME, "password").send_keys(SEEDED_USER[1])
+    browser.find_element(By.CSS_SELECTOR, "form [type=submit]").click()
+    wait = WebDriverWait(browser, 20)
+    wait.until(lambda d: "/login" not in d.current_url)
+    browser.get(f"{host}/datasets/upload")
+    wait.until(lambda d: _files(d) is not None)
+    _click(browser, browser.find_element(By.CSS_SELECTOR, "label[for=draft]"))
+    wait.until(lambda d: d.find_element(By.ID, "step_1_summary").text == "Draft")
+    _click(browser, browser.find_element(By.CSS_SELECTOR, NEXT))
+    wait.until(
+        lambda d: d.find_element(
+            By.CSS_SELECTOR, "[data-hubfile-upload]"
+        ).is_displayed()
+    )
+    return host, wait
+
+
+def _files(browser):
+    """What the zone tells dataset's form through the upload contract."""
+    return browser.execute_script(
+        "const p = window.SPLENT && SPLENT.dataset.uploads.provider();"
+        "return p ? p.files().map(f => [f.name, f.status]) : null;"
+    )
+
+
+def _attach(browser, path):
+    browser.find_element(By.CSS_SELECTOR, "input.dz-hidden-input").send_keys(str(path))
+
+
+def _error_box(browser):
+    return browser.execute_script(
+        "const b = document.getElementById('upload-error');"
+        "return b.classList.contains('d-none') ? '' : b.textContent;"
+    )
+
+
+def test_a_refused_file_holds_the_form_until_it_is_removed(browser, tmp_path):
+    model, notes = tmp_path / "pizza.uvl", tmp_path / "notes.txt"
+    model.write_text(MODEL)
+    notes.write_text("not a model")
+    _, wait = _upload_step(browser)
+    next_button = browser.find_element(By.CSS_SELECTOR, NEXT)
+
+    _attach(browser, model)
+    wait.until(lambda d: _files(d) == [["pizza.uvl", "success"]])
+    wait.until(
+        lambda d: "Valid syntax"
+        in d.find_element(By.CSS_SELECTOR, "[data-hubfile-previews]").text
+    )
+    assert next_button.is_enabled()
+
+    _attach(browser, notes)
+    wait.until(lambda d: ["notes.txt", "error"] in _files(d))
+    assert not next_button.is_enabled()
+    assert _error_box(browser).startswith("notes.txt: ")
+
+    row = [
+        r
+        for r in browser.find_elements(By.CSS_SELECTOR, ".hubfile-upload-item")
+        if "notes.txt" in r.text
+    ][0]
+    _click(browser, row.find_element(By.CSS_SELECTOR, "[data-dz-remove]"))
+    wait.until(lambda d: _files(d) == [["pizza.uvl", "success"]])
+    assert next_button.is_enabled()
+    assert _error_box(browser) == ""
+
+
+def test_a_zip_keeps_its_folders_in_the_dataset(browser, tmp_path):
+    title = f"E2E zip {int(time.time())}"
+    archive = tmp_path / "models.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("models/calzone.uvl", "features\n    Calzone\n")
+        zf.writestr("models/pizzas/margherita.uvl", "features\n    Margherita\n")
+    host, wait = _upload_step(browser)
+
+    _attach(browser, archive)
+    wait.until(lambda d: _files(d) == [["models.zip", "success"]])
+    _click(browser, browser.find_element(By.CSS_SELECTOR, NEXT))
+    browser.find_element(By.ID, "dataset_title").send_keys(title)
+    browser.switch_to.frame(browser.find_element(By.ID, "dataset_editor_ifr"))
+    body = browser.find_element(By.TAG_NAME, "body")
+    body.click()
+    body.send_keys("Two models in folders.")
+    browser.switch_to.default_content()
+    _click(browser, browser.find_element(By.CSS_SELECTOR, NEXT))
+    _click(browser, browser.find_element(By.ID, "add-author-btn"))
+    browser.find_element(By.CSS_SELECTOR, "#authors-container .author-name").send_keys(
+        "Ana First"
+    )
+    _click(browser, browser.find_element(By.CSS_SELECTOR, NEXT))
+    _click(
+        browser, browser.find_element(By.CSS_SELECTOR, "[data-stepper-action=submit]")
+    )
+    wait.until(lambda d: "/datasets/list" in d.current_url)
+
+    try:
+        # The app may restart in development when the archive lands in
+        # uploads/, so the list is asked for again until it answers.
+        link = None
+        for _ in range(20):
+            try:
+                browser.get(f"{host}/datasets/list")
+                links = [
+                    a
+                    for a in browser.find_elements(
+                        By.CSS_SELECTOR, "#unsynchronizedDatasetsTable a"
+                    )
+                    if a.text == title
+                ]
+                if links:
+                    link = links[0].get_attribute("href")
+                    break
+            except Exception:
+                pass
+            time.sleep(1)
+        assert link, "the dataset is not in My datasets"
+        browser.get(link)
+        wait.until(lambda d: _editor_text(d).startswith("features"))
+        tree = browser.find_element(By.ID, "file-tree").text
+        assert "pizzas" in tree and "margherita.uvl" in tree and "calzone.uvl" in tree
+    finally:
+        browser.get(f"{host}/datasets/list")
+        rows = [
+            r
+            for r in browser.find_elements(By.CSS_SELECTOR, "tbody tr")
+            if title in r.text
+        ]
+        for row in rows[:1]:
+            _click(
+                browser,
+                row.find_element(
+                    By.CSS_SELECTOR, "[data-bs-target='#deleteDatasetModal']"
+                ),
+            )
+            wait.until(EC.visibility_of_element_located((By.ID, "deleteDatasetModal")))
+            _click(
+                browser,
+                browser.find_element(
+                    By.CSS_SELECTOR, "#deleteDatasetForm [type=submit]"
+                ),
+            )
+            wait.until(lambda d: "/datasets/list" in d.current_url)
+
+
+def test_the_import_from_github_stages_a_file_of_a_public_repository(browser):
+    # Needs the server to reach GitHub; no credentials are involved.
+    _, wait = _upload_step(browser)
+    browser.find_element(By.ID, "github_repo_url").send_keys(
+        "https://github.com/Universal-Variability-Language/uvl-models"
+    )
+    browser.find_element(By.ID, "github_path").send_keys(
+        "test_resources/parsing/boolean_level"
+    )
+    _click(browser, browser.find_element(By.ID, "github_upload_btn"))
+    status = browser.find_element(By.ID, "github_upload_status")
+    WebDriverWait(browser, 30).until(
+        lambda d: d.find_elements(By.CSS_SELECTOR, ".github-file-checkbox")
+        or "text-danger" in status.get_attribute("class")
+    )
+    if "text-danger" in status.get_attribute("class"):
+        pytest.skip(f"GitHub could not be reached: {status.text}")
+
+    for box in browser.find_elements(By.CSS_SELECTOR, ".github-file-checkbox"):
+        if box.get_attribute("value") != "boolean.uvl":
+            _click(browser, box)
+    _click(browser, browser.find_element(By.ID, "github_upload_btn"))
+
+    wait.until(lambda d: _files(d) == [["boolean.uvl", "success"]])
+    assert "Downloaded 1 file(s) successfully" in status.text
+    assert browser.find_element(By.CSS_SELECTOR, NEXT).is_enabled()

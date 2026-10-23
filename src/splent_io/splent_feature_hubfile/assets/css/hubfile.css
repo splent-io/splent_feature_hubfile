@@ -1,0 +1,48 @@
+/* splent_feature_hubfile, the upload zone of dataset's upload form
+ * (templates/hooks/upload_zone.html), which links this file.
+ *
+ * The zone is Bootstrap's list group, buttons and badges. This file draws
+ * the drop area, which Dropzone marks dz-drag-hover while files hover over
+ * it, and the file list's rows. The colours come from the shell's Bootstrap
+ * variables, then a plain default.
+ */
+
+.hubfile-drop {
+    border: 2px dashed var(--bs-gray-400, #ced4da);
+    border-radius: 0.5rem;
+    background: var(--bs-gray-100, #f8f9fa);
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.hubfile-drop.dz-drag-hover {
+    border-color: var(--bs-primary, #0d6efd);
+    background: var(--bs-white, #ffffff);
+}
+
+.hubfile-drop-icon {
+    width: 2.5rem;
+    height: 2.5rem;
+    color: var(--bs-primary, #0d6efd);
+}
+
+.hubfile-upload-item {
+    gap: 0.75rem;
+}
+
+.hubfile-upload-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.hubfile-upload-progress {
+    height: 4px;
+}
+
+.hubfile-upload-item.hubfile-upload-error {
+    background: var(--bs-gray-100, #f8f9fa);
+}
+
+.hubfile-github-list {
+    max-height: 300px;
+    overflow-y: auto;
+}

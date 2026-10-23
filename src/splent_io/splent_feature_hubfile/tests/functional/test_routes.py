@@ -2,8 +2,11 @@
 a file, the upload staging endpoints and the workbench on the dataset page,
 including the room it leaves for the domain features."""
 
+import html
 import io
+import json
 import os
+import re
 import zipfile
 from unittest.mock import MagicMock, patch
 
@@ -382,3 +385,73 @@ def test_list_github_files_keeps_only_uvl(test_client, make_user, login):
         )
 
     assert response.get_json() == {"files": ["a.uvl"]}
+
+
+# ── The upload zone of dataset's form ────────────────────────────────────────
+
+
+def _zone(test_client, preloaded=None):
+    from splent_io.splent_feature_hubfile.hooks import upload_zone
+
+    with test_client.application.test_request_context("/datasets/upload"):
+        return str(upload_zone(preloaded or []))
+
+
+def test_the_upload_zone_fills_datasets_upload_slot():
+    # dataset draws the slot in its upload step and asks the provider the
+    # zone registers; it names no hubfile markup or script itself.
+    from splent_io.splent_feature_hubfile.hooks import upload_zone
+
+    assert upload_zone in get_template_hooks("dataset.form.upload")
+
+
+def test_the_upload_zone_carries_its_addresses_and_token(test_client):
+    zone = _zone(test_client)
+    root = re.search(r'<div class="hubfile-upload"[^>]*>', zone).group(0)
+
+    assert 'data-upload-url="/hubfile/upload"' in root
+    assert 'data-delete-url="/hubfile/delete"' in root
+    assert 'data-clear-url="/hubfile/clear_temp"' in root
+    assert "data-csrf-token=" in root
+    assert 'data-preloaded="[]"' in root
+    assert 'data-file-url="/hubfile/upload-github"' in zone
+    assert 'data-list-url="/hubfile/list-github-files"' in zone
+
+
+def test_the_staged_files_reach_the_script_as_json_and_never_as_markup(
+    test_client,
+):
+    staged = [
+        {
+            "name": '"><script>alert(1)</script>.uvl',
+            "serverFilename": "abc_x.uvl",
+            "size": 3,
+            "uuid": "abc",
+        }
+    ]
+
+    zone = _zone(test_client, staged)
+    value = re.search(r'data-preloaded="([^"]*)"', zone).group(1)
+
+    assert "<script>alert(1)" not in zone
+    assert json.loads(html.unescape(value)) == staged
+
+
+def test_the_upload_zone_draws_feather_icons_and_its_own_styles(test_client):
+    zone = _zone(test_client)
+
+    assert 'data-feather="upload-cloud"' in zone
+    assert "ki-duotone" not in zone
+    assert "/hubfile/css/hubfile.css" in zone
+
+
+def test_the_bundle_carries_the_pages_nonce(test_client):
+    from splent_io.splent_feature_hubfile.hooks import form_scripts
+
+    with test_client.application.test_request_context("/datasets/upload"):
+        tag = str(form_scripts())
+
+    assert re.fullmatch(
+        r'<script src="/hubfile/dist/hubfile\.bundle\.js[^"]*" nonce="[^"]+"></script>',
+        tag,
+    )

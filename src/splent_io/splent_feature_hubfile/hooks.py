@@ -6,9 +6,12 @@ feature fills it:
 - dataset.view.meta: the file tree in the metadata column,
 - dataset.view.workbench: the model picker, the UVL panel and its exports,
 - dataset.view.scripts: CodeMirror and the workbench's own script,
+- dataset.form.upload(preloaded): the upload zone of the upload form, a
+  dropzone that stages the files here and an import from GitHub, with the
+  files dataset's import from a URL already staged,
 - dataset.form.scripts: this feature's bundle on the upload and edit form,
-  ahead of dataset's own, which turns the upload step into a dropzone that
-  stages the files here.
+  ahead of dataset's own, which drives the zone and registers it as the
+  provider of dataset's upload contract (window.SPLENT.dataset.uploads).
 
 The workbench in turn leaves room for the domain features (flamapy,
 factlabel), so the hub never imports them:
@@ -27,6 +30,7 @@ from flask import g, render_template, url_for
 from markupsafe import Markup
 
 from splent_framework.hooks.template_hooks import register_template_hook
+from splent_framework.managers.security_headers_manager import csp_nonce
 
 
 def _context(dataset):
@@ -58,12 +62,17 @@ def workbench_scripts(dataset):
     return render_template("hooks/workbench_scripts.html", **_context(dataset))
 
 
+def upload_zone(preloaded):
+    return render_template("hooks/upload_zone.html", preloaded=preloaded or [])
+
+
 def form_scripts():
     src = url_for("hubfile.assets", subfolder="dist", filename="hubfile.bundle.js")
-    return Markup('<script src="{}"></script>').format(src)
+    return Markup('<script src="{}" nonce="{}"></script>').format(src, csp_nonce())
 
 
 register_template_hook("dataset.view.meta", file_tree, order=10)
 register_template_hook("dataset.view.workbench", workbench)
 register_template_hook("dataset.view.scripts", workbench_scripts)
+register_template_hook("dataset.form.upload", upload_zone)
 register_template_hook("dataset.form.scripts", form_scripts)

@@ -37,10 +37,23 @@ feature fills them from `hooks.py`.
 
 | Slot | What goes in |
 |------|--------------|
-| `dataset.form.scripts` | The bundle of the upload dropzone, ahead of dataset's own on the upload and edit form |
+| `dataset.form.upload` | The upload zone of the upload form: a Dropzone that stages each file as it is dropped, and the import from a GitHub repository, with the files dataset's import from a URL staged |
+| `dataset.form.scripts` | The bundle of the upload zone, ahead of dataset's own on the upload and edit form |
 | `dataset.view.meta` | The file tree of the dataset page |
 | `dataset.view.workbench` | The model picker, the UVL panel and its exports |
 | `dataset.view.scripts` | CodeMirror and the workbench's script |
+
+The upload zone is the provider of dataset's upload contract
+(`window.SPLENT.dataset.uploads`, which dataset's README describes):
+`assets/js/upload_zone.js` registers it once the zone is ready, answers
+`files()` with Dropzone's files and their states as the contract's text
+(`queued`, `uploading`, `success`, `error`, `canceled`) and `hasErrors()`,
+and says `changed()` whenever a file is added, sent, fails or is removed.
+dataset's steps ask only the contract, so this feature requires dataset
+and dataset never names it. The zone needs the dataset release that opens
+`dataset.form.upload` and defines the contract: with an earlier one the
+upload step draws no zone.
+
 
 ## Develop
 
