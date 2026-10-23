@@ -190,6 +190,19 @@
     .model-picker-list .model-picker-item.current { font-weight: 600; color: var(--bs-primary); }
     .model-picker-list .model-picker-empty { padding: 10px; text-align: center; font-size: 0.85rem; color: #9ca3af; }
 
+    /* AdminKit slides every open .dropdown-menu in with a transform animation
+       that fills forwards, and an animated transform beats the inline one
+       Popper places the menu with: the menu would open over its own button.
+       The workbench's menus fade in instead. */
+    .dropdown .dropdown-menu.model-picker-menu.show[data-popper-placement],
+    .dropdown #workbench-export-menu.dropdown-menu.show[data-popper-placement] {
+        animation-name: workbench-menu-fade;
+    }
+    @keyframes workbench-menu-fade {
+        from { opacity: 0; }
+        to   { opacity: 1; }
+    }
+
     /* FactLabel wrapper — let the page scroll; no inner scrollbar. The SVG is
        scaled responsively via viewBox (set in renderFactLabelContent) and
        centered, capped at its natural width so it doesn't blow up on wide screens. */

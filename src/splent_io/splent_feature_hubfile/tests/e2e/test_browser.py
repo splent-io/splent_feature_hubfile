@@ -71,6 +71,38 @@ def test_the_latex_export_shows_the_code(browser):
     )
 
 
+# Where an open menu sits against its toggle: right under it, or right over
+# it where Popper flips it for want of room below, and beside it. AdminKit's
+# opening animation of .dropdown-menu once beat Popper's placement, and the
+# workbench's menus opened over their own buttons.
+MENU_AGAINST_TOGGLE = """
+const [t, m] = [arguments[0], arguments[1]].map(e => e.getBoundingClientRect());
+return {
+    below: m.top >= t.bottom - 2 && m.top <= t.bottom + 12,
+    above: m.bottom <= t.top + 2 && m.bottom >= t.top - 12,
+    beside: m.left < t.right && m.right > t.left,
+};
+"""
+
+
+def test_the_workbench_menus_open_under_their_buttons(browser):
+    host = get_host_for_selenium_testing()
+    browser.get(f"{host}/doi/10.1234/dataset1/")
+    wait = WebDriverWait(browser, 20)
+
+    for menu_selector in (".model-picker-menu", "#workbench-export-menu"):
+        menu = browser.find_element(By.CSS_SELECTOR, menu_selector)
+        toggle = menu.find_element(By.XPATH, "../*[@data-bs-toggle='dropdown']")
+        _click(browser, toggle)
+        wait.until(lambda d: menu.is_displayed())
+        # Where the opening animation (a quarter of a second) leaves it.
+        time.sleep(0.5)
+        at = browser.execute_script(MENU_AGAINST_TOGGLE, toggle, menu)
+        assert (at["below"] or at["above"]) and at["beside"], (menu_selector, at)
+        _click(browser, toggle)
+        wait.until(lambda d: not menu.is_displayed())
+
+
 # ── The upload zone of dataset's form ────────────────────────────────────────
 #
 # These sign in as the seeded user1 and delete the dataset they create.
