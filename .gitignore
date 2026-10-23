@@ -21,6 +21,9 @@ app.log.*
 # Build artifacts and distribution directories
 build/
 dist/
+# Except the dist/ of a vendored package, which is its source here and not a
+# build of this feature: webpack resolves the package through it.
+!src/splent_io/splent_feature_hubfile/assets/vendor/**/dist/
 
 # Webpack bundles and source maps
 *.bundle.js
