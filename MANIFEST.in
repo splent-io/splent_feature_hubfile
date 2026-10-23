@@ -9,6 +9,16 @@
 recursive-include src/splent_io/splent_feature_hubfile/assets *.css *.js *.map *.json
 recursive-include src/splent_io/splent_feature_hubfile/assets *.svg *.png *.jpg *.jpeg *.gif *.webp *.ico
 recursive-include src/splent_io/splent_feature_hubfile/assets *.woff *.woff2 *.ttf *.eot
+# antlr4's browser build, which webpack takes through the package's exports.
+recursive-include src/splent_io/splent_feature_hubfile/assets/vendor *.mjs *.cjs
+# The license of each library shipped vendored: the LICENSE of Dropzone,
+# CodeMirror and uvl-parser and antlr4's LICENSE.txt. None of them matches
+# the patterns above, so the package carried the code without the terms it
+# comes under.
+recursive-include src/splent_io/splent_feature_hubfile/assets/vendor LICENSE* license.md notices.txt
+# uvlhighlight, the LaTeX package the LaTeX export puts in its ZIP, whole:
+# the .sty, its documentation and example, its README and its LICENSE.txt.
+recursive-include src/splent_io/splent_feature_hubfile/assets/vendor/uvlhighlight *
 
 # Build inputs, never shipped.
 prune src/splent_io/splent_feature_hubfile/assets/node_modules
