@@ -727,10 +727,16 @@ window.addEventListener('popstate', (e) => {
 });
 
 // ---------- Tooltips ----------
+// Only the workbench's own: its panels and its LaTeX dialogs. The shell
+// starts those of the rest of the page, and whichever runs first, the
+// other finds the instance and leaves it.
+const WORKBENCH_TOOLTIP_ROOTS = '.workbench-panels, #latexExportModal, #latexViewModal';
+
 function initTooltips() {
-    const triggers = document.querySelectorAll('[data-bs-toggle="tooltip"]');
-    triggers.forEach(el => {
-        if (!bootstrap.Tooltip.getInstance(el)) new bootstrap.Tooltip(el);
+    document.querySelectorAll(WORKBENCH_TOOLTIP_ROOTS).forEach(root => {
+        root.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
+            bootstrap.Tooltip.getOrCreateInstance(el);
+        });
     });
 }
 
