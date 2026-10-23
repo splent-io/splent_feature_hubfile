@@ -39,13 +39,16 @@ def test_the_workbench_loads_and_moves_between_models(browser):
     wait.until(lambda d: _editor_text(d).startswith("features"))
     assert browser.find_element(By.ID, "model-picker-current").text == "file1.uvl"
 
-    browser.find_element(By.ID, "workbench-next").click()
+    _click(browser, browser.find_element(By.ID, "workbench-next"))
     wait.until(
         lambda d: d.find_element(By.ID, "model-picker-current").text == "file2.uvl"
     )
     assert browser.current_url.endswith("/doi/10.1234/dataset1/files/file2.uvl")
 
-    browser.find_elements(By.CSS_SELECTOR, "#file-tree .tree-file .tree-row")[2].click()
+    _click(
+        browser,
+        browser.find_elements(By.CSS_SELECTOR, "#file-tree .tree-file .tree-row")[2],
+    )
     wait.until(
         lambda d: d.find_element(By.ID, "model-picker-current").text == "file3.uvl"
     )
@@ -57,7 +60,7 @@ def test_the_latex_export_shows_the_code(browser):
     wait = WebDriverWait(browser, 20)
     wait.until(lambda d: _editor_text(d))
 
-    browser.find_element(By.ID, "workbench-export-latex").click()
+    _click(browser, browser.find_element(By.ID, "workbench-export-latex"))
     wait.until(EC.visibility_of_element_located((By.ID, "latexExportModal")))
     browser.find_element(By.ID, "latexExportViewOption").click()
     wait.until(EC.visibility_of_element_located((By.ID, "latexViewModal")))
@@ -213,6 +216,12 @@ def test_a_zip_keeps_its_folders_in_the_dataset(browser, tmp_path):
         wait.until(lambda d: _editor_text(d).startswith("features"))
         tree = browser.find_element(By.ID, "file-tree").text
         assert "pizzas" in tree and "margherita.uvl" in tree and "calzone.uvl" in tree
+        first = browser.find_element(By.ID, "model-picker-current").text
+        _click(browser, browser.find_element(By.ID, "workbench-next"))
+        wait.until(
+            lambda d: d.find_element(By.ID, "model-picker-current").text != first
+        )
+        assert browser.find_element(By.ID, "workbench-counter").text == "2 / 2"
     finally:
         browser.get(f"{host}/datasets/list")
         rows = [

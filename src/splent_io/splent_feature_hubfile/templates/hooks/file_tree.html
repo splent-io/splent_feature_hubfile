@@ -1,6 +1,10 @@
+{#- The files of the dataset in the metadata column of the dataset page
+    (dataset.view.meta). The heading takes the class of dataset's own
+    headings there, so the column reads as one; the workbench's script draws
+    the tree. -#}
 {% if hubfiles|length > 0 %}
 <div class="mb-4">
-    <label class="form-label fs-7 fw-bold text-muted text-uppercase mb-2">Files</label>
-    <div id="file-tree" class="dataset-file-tree fs-7"></div>
+    <h3 class="dataset-meta-label">Files</h3>
+    <div id="file-tree" class="dataset-file-tree small"></div>
 </div>
 {% endif %}

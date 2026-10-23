@@ -51,7 +51,9 @@ def test_dataset_page_shows_the_workbench(
     assert 'id="uvlEditor"' in body
     assert 'id="file-tree"' in body
     assert "2 models" in body
-    assert "codemirror.min.js" in body
+    # CodeMirror ships with the feature: the page asks no other site.
+    assert "/hubfile/vendor/npm/codemirror/lib/codemirror.js" in body
+    assert "cdn.jsdelivr.net/npm/codemirror" not in body
     # Without a side panel (factlabel adds one) the UVL panel takes the
     # whole width.
     if not get_template_hooks("hubfile.workbench.side_panel"):
@@ -66,7 +68,9 @@ def test_a_file_url_opens_that_file(test_client, make_user, make_dataset, make_h
     assert response.status_code == 200
     body = response.data.decode()
     assert f"initialFileId: {file_id}" in body
-    assert '<li class="breadcrumb-item text-muted">model.uvl</li>' in body
+    # dataset's breadcrumb names the file the route chose, whatever classes
+    # it draws the entry with.
+    assert re.search(r'<li class="breadcrumb-item[^"]*"[^>]*>model\.uvl</li>', body)
     assert "file_view_cookie=" in response.headers["Set-Cookie"]
 
 
@@ -233,12 +237,71 @@ def test_latex_content_and_zip(test_client, make_user, make_dataset, make_hubfil
         names = zf.namelist()
         assert "model.tex" in names
         assert "\\begin{document}" in zf.read("model.tex").decode()
-        # The uvlhighlight package travels with it (from the product's static/).
-        assert any(n.startswith("uvlhighlight/") for n in names)
+        # The uvlhighlight package travels with it, with its licence.
+        assert "uvlhighlight/uvlhighlight.sty" in names
+        assert "uvlhighlight/LICENSE.txt" in names
 
 
 def test_latex_of_a_missing_file_is_404(test_client):
     assert test_client.get("/hubfile/to_latex_zip/999").status_code == 404
+
+
+def test_the_latex_zip_says_when_uvlhighlight_is_missing(
+    test_client, make_user, make_dataset, make_hubfile, tmp_path, monkeypatch
+):
+    # Without the package the .tex does not compile: a ZIP without it used
+    # to look complete.
+    from splent_io.splent_feature_hubfile import routes
+
+    _, file_id = _public_file(test_client, make_user, make_dataset, make_hubfile)
+    monkeypatch.setattr(routes, "UVLHIGHLIGHT_DIR", tmp_path / "missing")
+
+    response = test_client.get(f"/hubfile/to_latex_zip/{file_id}")
+
+    assert response.status_code == 500
+    assert "uvlhighlight" in response.get_json()["error"]
+
+
+def test_uvlhighlight_ships_with_its_licence():
+    from splent_io.splent_feature_hubfile.routes import UVLHIGHLIGHT_DIR
+
+    assert (UVLHIGHLIGHT_DIR / "uvlhighlight.sty").is_file()
+    licence = (UVLHIGHLIGHT_DIR / "LICENSE.txt").read_text()
+    assert "LaTeX Project Public License" in licence
+
+
+# ── The workbench's own assets and icons ─────────────────────────────────────
+
+
+def test_the_workbench_draws_the_uvl_logo_of_the_feature(
+    test_client, make_user, make_dataset, make_hubfile
+):
+    _public_file(test_client, make_user, make_dataset, make_hubfile)
+
+    body = test_client.get("/doi/10.1234/test1/").data.decode()
+    logo = re.search(r'<img src="([^"]*uvl_logo\.svg[^"]*)"', body).group(1)
+
+    assert logo.startswith("/hubfile/vendor/uvl/uvl_logo.svg")
+    assert test_client.get(logo).status_code == 200
+
+
+def test_the_workbench_buttons_are_feather_icons_with_names(
+    test_client, make_user, make_dataset, make_hubfile
+):
+    _public_file(test_client, make_user, make_dataset, make_hubfile)
+
+    body = test_client.get("/doi/10.1234/test1/").data.decode()
+    buttons = re.findall(
+        r"<button\b[^>]*hubfile-icon-btn[^>]*>.*?</button>", body, re.S
+    )
+
+    assert len(buttons) == 5  # previous, next, collapse, copy, export
+    for button in buttons:
+        assert "aria-label=" in button.split(">", 1)[0], button
+        assert "data-feather=" in button
+    for dialog in ("latexExportModal", "latexViewModal"):
+        start = body.index(f'id="{dialog}"')
+        assert 'class="btn-close"' in body[start : start + 600]
 
 
 # ── Upload staging ───────────────────────────────────────────────────────────

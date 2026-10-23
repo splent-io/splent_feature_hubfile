@@ -1,5 +1,9 @@
 {# The file workbench of the dataset page: model picker, UVL panel, exports.
-   Rendered by splent_feature_hubfile into dataset.view.workbench. #}
+   Rendered by splent_feature_hubfile into dataset.view.workbench.
+
+   The icons are feather's, as <i data-feather> the shell's feather.replace()
+   draws once the page is parsed; what the workbench's script builds later
+   draws its own (workbench_scripts.html). #}
 {% set side_panel %}{% for hook in get_template_hooks("hubfile.workbench.side_panel") %}{{ hook(selected_file) | safe }}{% endfor %}{% endset %}
 <div class="col-lg-9 col-md-12 workbench-panels">
 
@@ -7,49 +11,44 @@
 <div class="card mb-3 workbench-toolbar" data-toolbar>
     <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center gap-2">
 
-        <button type="button" class="btn btn-sm btn-icon btn-light" id="workbench-prev"
-                data-bs-toggle="tooltip" title="Previous model">
-            <i class="ki-duotone ki-left fs-3"></i>
+        <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-prev"
+                data-bs-toggle="tooltip" title="Previous model" aria-label="Previous model">
+            <i data-feather="chevron-left" aria-hidden="true"></i>
         </button>
 
         <div class="dropdown flex-grow-1 flex-md-grow-0 model-picker">
-            <button class="btn btn-sm btn-light dropdown-toggle d-flex align-items-stretch w-100 w-md-auto model-picker-btn p-0 overflow-hidden"
+            <button class="btn btn-sm btn-light dropdown-toggle d-flex align-items-stretch model-picker-btn p-0 overflow-hidden"
                     type="button"
                     data-bs-toggle="dropdown"
                     data-bs-auto-close="outside"
+                    aria-expanded="false"
                     id="model-picker-toggle"
-                    data-bs-toggle-tooltip="tooltip"
-                    title="Browse models in this dataset"
-                    style="min-width: 300px;">
+                    title="Browse models in this dataset">
                 <span class="model-picker-tag px-2 d-inline-flex align-items-center fw-bold text-white text-uppercase">
-                    <i class="ki-duotone ki-magnifier fs-5 me-1"><span class="path1"></span><span class="path2"></span></i>
+                    <i data-feather="search" class="me-1" aria-hidden="true"></i>
                     Model
                 </span>
                 <span class="model-picker-name flex-grow-1 d-inline-flex align-items-center px-3 font-monospace text-truncate">
                     <span id="model-picker-current">{% if selected_file %}{{ selected_file.name }}{% else %}Select a model…{% endif %}</span>
                 </span>
             </button>
-            <div class="dropdown-menu p-3 shadow" style="width: 340px; max-width: 90vw;">
+            <div class="dropdown-menu p-3 shadow model-picker-menu">
                 <div class="position-relative mb-2">
-                    <i class="ki-duotone ki-magnifier fs-4 position-absolute ms-3 text-muted"
-                       style="top: 50%; transform: translateY(-50%);">
-                        <span class="path1"></span><span class="path2"></span>
-                    </i>
+                    <i data-feather="search" class="model-picker-search-icon text-muted" aria-hidden="true"></i>
                     <input type="text"
-                           class="form-control form-control-sm ps-10"
+                           class="form-control form-control-sm model-picker-search"
                            id="model-picker-search"
                            placeholder="Search models…"
+                           aria-label="Search models"
                            autocomplete="off" />
                 </div>
-                <div id="model-picker-list"
-                     class="model-picker-list"
-                     style="max-height: 360px; overflow-y: auto;"></div>
+                <div id="model-picker-list" class="model-picker-list"></div>
             </div>
         </div>
 
-        <button type="button" class="btn btn-sm btn-icon btn-light" id="workbench-next"
-                data-bs-toggle="tooltip" title="Next model">
-            <i class="ki-duotone ki-right fs-3"></i>
+        <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-next"
+                data-bs-toggle="tooltip" title="Next model" aria-label="Next model">
+            <i data-feather="chevron-right" aria-hidden="true"></i>
         </button>
 
         <span class="text-muted small ms-1" id="workbench-counter">
@@ -65,29 +64,32 @@
     <div class="{{ 'col-lg-7' if side_panel | trim else 'col-lg-12' }} col-12 workbench-uvl-row" data-panel-col="uvl">
         <div class="card panel-section" data-panel-key="uvl">
             <div class="card-header py-2 px-3 panel-header">
-                <div class="d-flex align-items-center gap-2 min-w-0">
+                <div class="d-flex align-items-center gap-2 panel-header-start">
                     <button type="button"
-                            class="btn btn-sm btn-icon btn-light panel-toggle"
+                            class="btn btn-sm btn-light hubfile-icon-btn panel-toggle"
                             data-panel-target="uvl"
                             data-bs-toggle="tooltip"
-                            title="Collapse / expand">
-                        <i class="ki-duotone ki-down fs-3 panel-toggle-icon"></i>
+                            title="Collapse / expand"
+                            aria-label="Collapse / expand">
+                        <i data-feather="chevron-down" class="panel-toggle-icon" aria-hidden="true"></i>
                     </button>
-                    <img src="{{ url_for('static', filename='media/logos/uvl_logo.svg') }}"
-                         alt="UVL" class="panel-header-logo" height="30" width="auto" />
+                    {# The logo of the Universal Variability Language, shipped with
+                       the feature (assets/vendor/uvl). #}
+                    <img src="{{ url_for('hubfile.assets', subfolder='vendor', filename='uvl/uvl_logo.svg') }}"
+                         alt="UVL" class="panel-header-logo" height="30" />
                     <span class="text-muted small text-nowrap" id="workbench-uvl-size">
                         {% if selected_file %}{{ selected_file.get_formatted_size() }}{% endif %}
                     </span>
                 </div>
                 <div class="d-flex align-items-center gap-2 panel-header-actions flex-wrap">
-                    <button type="button" class="btn btn-sm btn-icon btn-light" id="workbench-copy-uvl"
-                            data-bs-toggle="tooltip" title="Copy UVL to clipboard">
-                        <i class="ki-duotone ki-copy fs-3"></i>
+                    <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-copy-uvl"
+                            data-bs-toggle="tooltip" title="Copy UVL to clipboard" aria-label="Copy UVL to clipboard">
+                        <i data-feather="copy" aria-hidden="true"></i>
                     </button>
                     <div class="dropdown">
-                        <button class="btn btn-sm btn-icon btn-light dropdown-toggle" type="button"
-                                data-bs-toggle="dropdown" title="Export model">
-                            <i class="ki-duotone ki-file-down fs-3"><span class="path1"></span><span class="path2"></span></i>
+                        <button class="btn btn-sm btn-light hubfile-icon-btn dropdown-toggle" type="button"
+                                data-bs-toggle="dropdown" aria-expanded="false" title="Export model" aria-label="Export model">
+                            <i data-feather="download" aria-hidden="true"></i>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end" id="workbench-export-menu">
                             <li><a class="dropdown-item" href="#" data-export="uvl">UVL</a></li>
@@ -133,23 +135,17 @@
 {# ---------- LaTeX Export Modal ---------- #}
 <div class="modal fade" id="latexExportModal" tabindex="-1" aria-labelledby="latexExportModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content shadow-lg rounded-2xl">
+        <div class="modal-content shadow-lg">
             <div class="modal-header border-0 pb-0">
                 <h5 class="fw-bold mb-0" id="latexExportModalLabel">Export to LaTeX</h5>
-                <button type="button" class="btn btn-icon btn-sm btn-light" data-bs-dismiss="modal" aria-label="Close">
-                    <i class="ki-duotone ki-cross fs-2">
-                        <span class="path1"></span><span class="path2"></span>
-                    </i>
-                </button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body pt-3">
                 <p class="text-muted mb-4">Choose how you want to export your LaTeX file:</p>
                 <div class="d-grid gap-2">
                     <button type="button" class="btn btn-outline-primary text-start p-3 latex-export-option" id="latexExportViewOption">
                         <div class="d-flex align-items-start gap-3">
-                            <i class="ki-duotone ki-eye fs-3 text-primary mt-1">
-                                <span class="path1"></span><span class="path2"></span>
-                            </i>
+                            <i data-feather="eye" class="text-primary mt-1" aria-hidden="true"></i>
                             <div class="flex-grow-1">
                                 <h6 class="fw-bold mb-1">View & Copy</h6>
                                 <p class="text-muted small mb-0">See the .tex file in your browser and copy it to paste anywhere</p>
@@ -158,9 +154,7 @@
                     </button>
                     <button type="button" class="btn btn-outline-primary text-start p-3 latex-export-option" id="latexExportDownloadOption">
                         <div class="d-flex align-items-start gap-3">
-                            <i class="ki-duotone ki-file-down fs-3 text-primary mt-1">
-                                <span class="path1"></span><span class="path2"></span>
-                            </i>
+                            <i data-feather="download" class="text-primary mt-1" aria-hidden="true"></i>
                             <div class="flex-grow-1">
                                 <h6 class="fw-bold mb-1">Download ZIP</h6>
                                 <p class="text-muted small mb-0">.tex file + uvlhighlight package & documentation</p>
@@ -179,21 +173,17 @@
 {# ---------- LaTeX View Modal ---------- #}
 <div class="modal fade" id="latexViewModal" tabindex="-1" aria-labelledby="latexViewModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content shadow-lg rounded-2xl">
+        <div class="modal-content shadow-lg">
             <div class="modal-header border-0 pb-0">
                 <h5 class="fw-bold mb-0" id="latexViewModalLabel">LaTeX Code</h5>
-                <button type="button" class="btn btn-icon btn-sm btn-light" data-bs-dismiss="modal" aria-label="Close">
-                    <i class="ki-duotone ki-cross fs-2">
-                        <span class="path1"></span><span class="path2"></span>
-                    </i>
-                </button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body pt-3">
                 <div class="position-relative">
-                    <pre id="latexCodeBlock" class="bg-light p-3 rounded" style="max-height: 400px; overflow-y: auto; font-size: 0.85rem; font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;"><code></code></pre>
-                    <button type="button" class="btn btn-sm btn-light position-absolute" id="latexCopyButton"
-                            style="top: 10px; right: 10px;" data-bs-toggle="tooltip" title="Copy to clipboard">
-                        <i class="ki-duotone ki-copy fs-4"></i>
+                    <pre id="latexCodeBlock" class="bg-light p-3 rounded workbench-code-block"><code></code></pre>
+                    <button type="button" class="btn btn-sm btn-light position-absolute top-0 end-0 m-2" id="latexCopyButton"
+                            data-bs-toggle="tooltip" title="Copy to clipboard" aria-label="Copy to clipboard">
+                        <i data-feather="copy" aria-hidden="true"></i>
                     </button>
                 </div>
             </div>

@@ -1,6 +1,7 @@
 import os
 import uuid as uuid_module
 from io import BytesIO
+from pathlib import Path
 
 import requests
 from flask import (
@@ -532,6 +533,14 @@ def workbench_content(file_id):
     return resp
 
 
+# uvlhighlight, José Miguel Horcas' LaTeX package for UVL (LPPL-1.3c), which
+# the LaTeX ZIP carries so its .tex compiles. It ships with this feature,
+# with its LICENSE.txt, and is copied into the ZIP whole.
+UVLHIGHLIGHT_DIR = (
+    Path(__file__).resolve().parent / "assets" / "vendor" / "uvlhighlight"
+)
+
+
 def _generate_latex_content(file_id, include_document=False):
     """Helper function to generate LaTeX content from UVL file."""
     selected_file = hubfile_service.get_or_404(file_id)
@@ -581,7 +590,6 @@ def to_latex_content(file_id):
 def to_latex_zip(file_id):
     """Export UVL to LaTeX + package files as ZIP."""
     import zipfile
-    from pathlib import Path
 
     selected_file = hubfile_service.get_or_404(file_id)
     _abort_unless_readable(selected_file)
@@ -589,6 +597,11 @@ def to_latex_zip(file_id):
     latex_content = _generate_latex_content(file_id, include_document=include_document)
     if latex_content is None:
         return jsonify({"error": "Could not read file"}), 500
+    # Without the package the .tex does not compile: say so rather than
+    # hand over a ZIP that looks complete.
+    if not (UVLHIGHLIGHT_DIR / "uvlhighlight.sty").is_file():
+        current_app.logger.error("uvlhighlight is missing from %s", UVLHIGHLIGHT_DIR)
+        return jsonify({"error": "The uvlhighlight package is missing"}), 500
 
     tex_filename = selected_file.name.replace(".uvl", ".tex")
 
@@ -598,13 +611,11 @@ def to_latex_zip(file_id):
         # Agregar el archivo .tex
         zip_file.writestr(tex_filename, latex_content)
 
-        # Agregar archivos del paquete uvlhighlight
-        package_path = Path(current_app.root_path) / "static" / "uvlhighlight"
-        if package_path.exists():
-            for file in package_path.rglob("*"):
-                if file.is_file():
-                    arcname = file.relative_to(package_path.parent)
-                    zip_file.writestr(str(arcname), file.read_bytes())
+        # The uvlhighlight package, under uvlhighlight/ in the ZIP
+        for file in sorted(UVLHIGHLIGHT_DIR.rglob("*")):
+            if file.is_file():
+                arcname = file.relative_to(UVLHIGHLIGHT_DIR.parent)
+                zip_file.writestr(arcname.as_posix(), file.read_bytes())
 
     zip_buffer.seek(0)
     zip_filename = selected_file.name.replace(".uvl", ".zip")

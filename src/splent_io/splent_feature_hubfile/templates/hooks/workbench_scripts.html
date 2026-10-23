@@ -1,12 +1,14 @@
-{# Scripts and styles of the file workbench (dataset.view.scripts). #}
+{# Scripts and styles of the file workbench (dataset.view.scripts).
+
+   CodeMirror 5.65.16 (MIT) ships with the feature in assets/vendor/npm,
+   with its licence, so the page asks no other site for it. #}
 {% if hubfiles|length > 0 %}
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.min.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/fold/foldgutter.css">
-<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/mode/simple.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/fold/foldcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/fold/foldgutter.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/fold/indent-fold.min.js"></script>
+{% set codemirror = 'npm/codemirror/' %}
+<link rel="stylesheet" href="{{ url_for('hubfile.assets', subfolder='vendor', filename=codemirror ~ 'lib/codemirror.css') }}">
+<link rel="stylesheet" href="{{ url_for('hubfile.assets', subfolder='vendor', filename=codemirror ~ 'addon/fold/foldgutter.css') }}">
+{% for script in ['lib/codemirror.js', 'addon/mode/simple.js', 'addon/fold/foldcode.js', 'addon/fold/foldgutter.js', 'addon/fold/indent-fold.js'] %}
+<script src="{{ url_for('hubfile.assets', subfolder='vendor', filename=codemirror ~ script) }}" nonce="{{ csp_nonce() }}"></script>
+{% endfor %}
 
 <style>
     /* Panels */
@@ -14,8 +16,14 @@
     .panel-toggle-icon { transition: transform 0.15s ease-in-out; }
     .panel-section.panel-collapsed .panel-body { display: none; }
     .panel-section.panel-collapsed .panel-toggle-icon { transform: rotate(-90deg); }
-    /* Logo matches the chevron button (btn-sm btn-icon ≈ 30px square) so the
-       header row has a consistent visual height. */
+    .panel-header-start { min-width: 0; }
+    /* Square buttons with only an icon, named by their aria-label. */
+    .hubfile-icon-btn {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 2rem; height: 2rem; padding: 0;
+    }
+    /* Logo matches the chevron button (a 2rem square) so the header row has
+       a consistent visual height. */
     .panel-header-logo { height: 30px; width: auto; display: block; }
     /* FactLabel logo is wider (long wordmark "FM Fact Label") — shrink it so
        the full header (chevron + logo + settings + download + open-with) fits
@@ -23,9 +31,6 @@
     .panel-section[data-panel-key="factlabel"] .panel-header-logo { height: 20px; }
     .panel-header-title { font-weight: 600; font-size: 0.95rem; }
     .panel-header-actions { flex-wrap: wrap; }
-
-    /* Meta column */
-    .workbench-meta-card .form-label { letter-spacing: 0.04em; }
 
     /* LaTeX export option buttons — btn-outline-primary flips to a solid blue
        background on hover/focus/active, but the heading, muted description and
@@ -38,13 +43,13 @@
     }
     .latex-export-option:hover h6,
     .latex-export-option:hover p,
-    .latex-export-option:hover i,
+    .latex-export-option:hover svg,
     .latex-export-option:focus h6,
     .latex-export-option:focus p,
-    .latex-export-option:focus i,
+    .latex-export-option:focus svg,
     .latex-export-option:active h6,
     .latex-export-option:active p,
-    .latex-export-option:active i {
+    .latex-export-option:active svg {
         color: #fff !important;
     }
 
@@ -58,26 +63,17 @@
         padding: 0.15rem 0.3rem; border-radius: 0.35rem; cursor: pointer;
         white-space: nowrap; overflow: hidden;
     }
-    .dataset-file-tree .tree-row:hover { background: var(--bs-secondary-bg, #f3f4f6); }
+    .dataset-file-tree .tree-row:hover { background: var(--bs-gray-100, #f3f4f6); }
     .dataset-file-tree .tree-folder > .tree-row { font-weight: 600; color: var(--bs-gray-700, #495057); }
     .dataset-file-tree .tree-file .tree-row .tree-label { text-overflow: ellipsis; overflow: hidden; }
     .dataset-file-tree .tree-file.current > .tree-row {
-        background: var(--bs-primary-bg-subtle, #cfe2ff);
-        color: var(--bs-primary-text-emphasis, #052c65); font-weight: 600;
+        background: rgba(var(--bs-primary-rgb, 13, 110, 253), 0.12);
+        color: var(--bs-primary, #0d6efd); font-weight: 600;
     }
     .dataset-file-tree .tree-caret { transition: transform 0.15s ease; flex: 0 0 auto; }
     .dataset-file-tree .tree-folder.collapsed > .tree-row .tree-caret { transform: rotate(-90deg); }
     .dataset-file-tree .tree-folder.collapsed > .tree-children { display: none; }
     .dataset-file-tree .tree-size { margin-left: auto; padding-left: 0.5rem; font-size: 0.9em; opacity: 0.7; flex: 0 0 auto; }
-
-    /* Action list: download-dataset button (from partial) needs to match siblings */
-    .workbench-meta-card .d-grid > .position-relative > button[data-kt-menu-trigger] {
-        width: 100%;
-        justify-content: flex-start;
-    }
-    .workbench-meta-card .d-grid > .position-relative > button[data-kt-menu-trigger] > svg {
-        margin-right: 0.5rem;
-    }
 
     /* Let the UVL editor breathe a bit more when FactLabel is collapsed.
        The cap goes on .CodeMirror-scroll (not .CodeMirror) so that with
@@ -104,21 +100,13 @@
         display: none !important;
     }
 
-    /* Dataset description toggle */
-    .dataset-description[data-description-collapsed="true"] .dataset-description-body {
-        max-height: 4.2em; overflow: hidden; position: relative;
-        -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent 100%);
-        mask-image: linear-gradient(to bottom, #000 60%, transparent 100%);
-    }
-    .dataset-description[data-description-collapsed="false"] .dataset-description-body { max-height: none; }
-
     /* CodeMirror — shared. With height: auto + viewportMargin: Infinity,
        min/max constraints belong on .CodeMirror-scroll; otherwise long
        files get clipped without a scrollbar. */
     .CodeMirror {
         height: auto;
         font-size: 0.85rem;
-        border-radius: 0 0 0.475rem 0.475rem;
+        border-radius: 0 0 var(--bs-border-radius, 0.375rem) var(--bs-border-radius, 0.375rem);
     }
     .CodeMirror-scroll {
         min-height: 360px;
@@ -133,66 +121,46 @@
     .workbench-panels .CodeMirror pre.CodeMirror-line { white-space: pre !important; }
     .workbench-panels .CodeMirror-scroll { overflow-x: auto !important; }
 
-    /* CodeMirror — light theme */
-    [data-bs-theme="light"] .CodeMirror {
+    /* CodeMirror colours. Bootstrap 5.2 has no colour modes, so the light
+       theme is the only one. */
+    .CodeMirror {
         background: #fbfbfd;
         color: #1f2937;
     }
-    [data-bs-theme="light"] .CodeMirror-gutters {
+    .CodeMirror-gutters {
         background: #f3f4f6;
         border-right: 1px solid #e5e7eb;
     }
-    [data-bs-theme="light"] .CodeMirror-linenumber { color: #9ca3af; }
-    [data-bs-theme="light"] .CodeMirror-cursor { border-left: 1px solid #111827; }
-    [data-bs-theme="light"] .CodeMirror-selected { background: #dbeafe !important; }
-    [data-bs-theme="light"] .CodeMirror-activeline-background { background: rgba(147, 197, 253, 0.12); }
-    [data-bs-theme="light"] .cm-uvl-keyword { color: #1d4ed8; font-weight: 600; }
-    [data-bs-theme="light"] .cm-uvl-type    { color: #7c3aed; font-weight: 600; }
-    [data-bs-theme="light"] .cm-uvl-atom    { color: #0f766e; }
-    [data-bs-theme="light"] .cm-uvl-string  { color: #b91c1c; }
-    [data-bs-theme="light"] .cm-uvl-comment { color: #6b7280; font-style: italic; }
-    [data-bs-theme="light"] .cm-uvl-number  { color: #c2410c; }
-    [data-bs-theme="light"] .cm-uvl-op      { color: #334155; }
-    [data-bs-theme="light"] .CodeMirror-foldmarker { color: #2563eb; text-shadow: none; }
-
-    /* CodeMirror — dark theme */
-    [data-bs-theme="dark"] .CodeMirror {
-        background: #151521;
-        color: #e5e7eb;
-    }
-    [data-bs-theme="dark"] .CodeMirror-gutters {
-        background: #1e1e2d;
-        border-right: 1px solid #2b2b40;
-    }
-    [data-bs-theme="dark"] .CodeMirror-linenumber { color: #6b7280; }
-    [data-bs-theme="dark"] .CodeMirror-cursor { border-left: 1px solid #f3f4f6; }
-    [data-bs-theme="dark"] .CodeMirror-selected { background: #1e3a8a !important; }
-    [data-bs-theme="dark"] .CodeMirror-activeline-background { background: rgba(59, 130, 246, 0.12); }
-    [data-bs-theme="dark"] .cm-uvl-keyword { color: #60a5fa; font-weight: 600; }
-    [data-bs-theme="dark"] .cm-uvl-type    { color: #c084fc; font-weight: 600; }
-    [data-bs-theme="dark"] .cm-uvl-atom    { color: #34d399; }
-    [data-bs-theme="dark"] .cm-uvl-string  { color: #fca5a5; }
-    [data-bs-theme="dark"] .cm-uvl-comment { color: #9ca3af; font-style: italic; }
-    [data-bs-theme="dark"] .cm-uvl-number  { color: #fdba74; }
-    [data-bs-theme="dark"] .cm-uvl-op      { color: #cbd5e1; }
-    [data-bs-theme="dark"] .CodeMirror-foldmarker { color: #60a5fa; text-shadow: none; }
+    .CodeMirror-linenumber { color: #9ca3af; }
+    .CodeMirror-cursor { border-left: 1px solid #111827; }
+    .CodeMirror-selected { background: #dbeafe !important; }
+    .CodeMirror-activeline-background { background: rgba(147, 197, 253, 0.12); }
+    .cm-uvl-keyword { color: #1d4ed8; font-weight: 600; }
+    .cm-uvl-type    { color: #7c3aed; font-weight: 600; }
+    .cm-uvl-atom    { color: #0f766e; }
+    .cm-uvl-string  { color: #b91c1c; }
+    .cm-uvl-comment { color: #6b7280; font-style: italic; }
+    .cm-uvl-number  { color: #c2410c; }
+    .cm-uvl-op      { color: #334155; }
+    .CodeMirror-foldmarker { color: #2563eb; text-shadow: none; }
 
     /* Hide Bootstrap's dropdown caret on icon-only export button (the icon
        itself communicates action; caret would look cramped in a 30×30 square). */
     .panel-header-actions .dropdown-toggle::after { display: none; }
 
-    /* In dark mode, turn the multi-color Flamapy IDE and FM FactLabel logos into
-       a solid white mark so they stay legible on the dark header background. */
-    [data-bs-theme="dark"] #workbench-ide-link img,
-    [data-bs-theme="dark"] #workbench-factlabel-external img,
-    [data-bs-theme="dark"] .panel-section[data-panel-key="factlabel"] .panel-header-logo {
-        filter: brightness(0) invert(1);
-    }
-
     /* Model picker — styled as a split pill "MODEL | file.uvl" so it reads as a browser, not a label.
        The black tag + magnifier icon already communicates "clickable browser", so hide Bootstrap's
        default dropdown caret (it was bleeding into the tag's rounded corner as a weird black teardrop). */
-    .model-picker-btn { min-height: 31px; }
+    .model-picker-btn { min-height: 31px; width: 100%; }
+    @media (min-width: 768px) {
+        .model-picker-btn { width: auto; min-width: 300px; }
+    }
+    .model-picker-menu { width: 340px; max-width: 90vw; }
+    .model-picker-search { padding-left: 2.25rem; }
+    .model-picker-search-icon {
+        position: absolute; top: 50%; left: 0.75rem; transform: translateY(-50%);
+        width: 14px; height: 14px; pointer-events: none;
+    }
     .model-picker-btn.dropdown-toggle::after { display: none; }
     .model-picker-tag { background: #18181b; letter-spacing: 0.04em; font-size: 0.72rem; }
     .model-picker-name { background: transparent; padding-right: 2rem; position: relative; }
@@ -209,9 +177,9 @@
         transform: translateY(-50%);
     }
     .model-picker-btn:hover .model-picker-name { background: rgba(127,127,127,0.08); }
-    [data-bs-theme="dark"] .model-picker-tag { background: #0f172a; }
 
     /* Model picker */
+    .model-picker-list { max-height: 360px; overflow-y: auto; }
     .model-picker-list .model-picker-item {
         display: flex; align-items: center; justify-content: space-between;
         padding: 6px 10px; border-radius: 6px; cursor: pointer;
@@ -239,9 +207,15 @@
     .panel-section[data-panel-key="uvl"] #uvlSkeleton {
         position: absolute; inset: 0; z-index: 2;
     }
+
+    /* The LaTeX code of the view dialog */
+    .workbench-code-block {
+        max-height: 400px; overflow-y: auto; font-size: 0.85rem;
+        font-family: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+    }
 </style>
 
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function defineUvlMode() {
     if (!window.CodeMirror || !CodeMirror.defineSimpleMode) return;
     CodeMirror.defineSimpleMode("uvl", {
@@ -287,6 +261,15 @@ const WORKBENCH = window.WORKBENCH = {
     initialFileId: {% if selected_file %}{{ selected_file.id }}{% else %}null{% endif %}
 };
 
+// A feather icon as markup, for the HTML this script builds after the
+// shell's feather.replace() has run over the page.
+function icon(name, size, extraClass) {
+    if (!window.feather || !feather.icons[name]) return '';
+    const attrs = { width: size, height: size, 'aria-hidden': 'true', focusable: 'false' };
+    if (extraClass) attrs.class = extraClass;
+    return feather.icons[name].toSvg(attrs);
+}
+
 let uvlEditorInstance = null;
 let currentFileId = WORKBENCH.initialFileId;
 // For the side panels of the domain features.
@@ -294,11 +277,9 @@ window.workbenchCurrentFileId = () => currentFileId;
 let keyboardActiveIndex = -1;
 
 document.addEventListener('DOMContentLoaded', function () {
-    feather.replace();
     if (document.querySelector('#uvlEditor')) {
         initUvlEditor();
         initPanelToggles();
-        initThemeSync();
         initModelPicker();
         renderFileTree();
         initPrevNext();
@@ -404,16 +385,6 @@ function setPanelCollapsed(key, collapsed, opts) {
     }));
 }
 
-// ---------- Theme sync ----------
-function initThemeSync() {
-    const observer = new MutationObserver(() => {
-        if (uvlEditorInstance) uvlEditorInstance.refresh();
-    });
-    observer.observe(document.documentElement, {
-        attributes: true, attributeFilter: ['data-bs-theme']
-    });
-}
-
 // ---------- Model picker ----------
 function initModelPicker() {
     const listEl = document.getElementById('model-picker-list');
@@ -485,7 +456,7 @@ function renderPickerList(filter) {
     listEl.innerHTML = sortedKeys.map(key => {
         const header = key
             ? `<div class="model-picker-folder text-muted small fw-bold px-2 pt-2 pb-1">
-                   <i data-feather="folder" class="me-1" style="width:12px;height:12px;"></i>${escapeHtml(key)}
+                   ${icon('folder', 12, 'me-1')}${escapeHtml(key)}
                </div>`
             : '';
         const rows = groups.get(key).map(m => `
@@ -496,7 +467,6 @@ function renderPickerList(filter) {
         `).join('');
         return header + rows;
     }).join('');
-    if (window.feather) feather.replace();
 
     listEl.querySelectorAll('.model-picker-item').forEach(el => {
         el.addEventListener('click', () => {
@@ -530,8 +500,8 @@ function renderTreeNode(node) {
         html += `
             <li class="tree-folder">
                 <div class="tree-row" data-toggle-folder>
-                    <i class="tree-caret" data-feather="chevron-down" style="width:12px;height:12px;"></i>
-                    <i data-feather="folder" style="width:13px;height:13px;"></i>
+                    ${icon('chevron-down', 12, 'tree-caret')}
+                    ${icon('folder', 13)}
                     <span class="tree-label">${escapeHtml(name)}</span>
                 </div>
                 <ul class="tree-children">${renderTreeNode(child)}</ul>
@@ -541,7 +511,7 @@ function renderTreeNode(node) {
         html += `
             <li class="tree-file ${m.id === currentFileId ? 'current' : ''}" data-file-id="${m.id}">
                 <div class="tree-row" title="${escapeAttr(m.relativePath || m.name)}">
-                    <i data-feather="file-text" style="width:13px;height:13px;"></i>
+                    ${icon('file-text', 13)}
                     <span class="tree-label">${escapeHtml(m.name)}</span>
                     <span class="tree-size">${escapeHtml(m.sizeHuman)}</span>
                 </div>
@@ -554,7 +524,6 @@ function renderFileTree() {
     const treeEl = document.getElementById('file-tree');
     if (!treeEl) return;
     treeEl.innerHTML = `<ul>${renderTreeNode(buildFileTree(WORKBENCH.models))}</ul>`;
-    if (window.feather) feather.replace();
 
     treeEl.querySelectorAll('.tree-file').forEach(el => {
         el.querySelector('.tree-row').addEventListener('click', () => {
@@ -626,7 +595,13 @@ function initActionButtons() {
 
         document.getElementById('latexExportViewOption').onclick = () => {
             fetch(model.latexUrl)
-                .then(r => r.json())
+                .then(r => r.json().then(data => {
+                    // A file that cannot be read answers 500 and no content.
+                    if (!r.ok || typeof data.content !== 'string') {
+                        throw new Error(data.error || `HTTP ${r.status}`);
+                    }
+                    return data;
+                }))
                 .then(data => {
                     modal.hide();
                     const viewModal = new bootstrap.Modal(document.getElementById('latexViewModal'));
@@ -635,7 +610,7 @@ function initActionButtons() {
                 })
                 .catch(err => {
                     console.error('Error fetching LaTeX content:', err);
-                    alert('Error loading LaTeX content');
+                    alert(`Error loading LaTeX content: ${err.message}`);
                 });
         };
 
@@ -648,8 +623,8 @@ function initActionButtons() {
 }
 
 // ---------- Copy feedback ----------
-// Mirrors the DOI copy UX in copy_doi.js: tooltip flips to "Copied!" for a
-// moment, then restores the original title. No button-body swap — keeps the
+// Mirrors the DOI copy of dataset's pills: the tooltip flips to "Copied!"
+// for a moment, then restores the original title. No button-body swap — keeps the
 // icon-only 30×30 footprint stable.
 function flashCopyFeedback(btn) {
     if (!btn) return;

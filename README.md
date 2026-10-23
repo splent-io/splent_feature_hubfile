@@ -54,6 +54,23 @@ and dataset never names it. The zone needs the dataset release that opens
 `dataset.form.upload` and defines the contract: with an earlier one the
 upload step draws no zone.
 
+## Third-party files
+
+They ship in `assets/vendor`, each with its licence, which the wheel
+carries too (`MANIFEST.in`).
+
+| Files | Version | Licence | Used by |
+|-------|---------|---------|---------|
+| `npm/dropzone` | 5.9.3 | MIT | The upload zone, from the bundle |
+| `npm/uvl-parser`, `npm/antlr4` | 0.5.0, 4.13.2 | LGPL-3.0, BSD-3-Clause | The syntax check of a dropped .uvl, from the bundle |
+| `npm/codemirror` | 5.65.16 | MIT | The UVL panel of the workbench |
+| `uvlhighlight` | 1.3 | LPPL-1.3c | The LaTeX export's ZIP, so its .tex compiles. A missing package is a 500, not a ZIP that does not compile |
+| `uvl/uvl_logo.svg` | | See below | The header of the UVL panel |
+
+The UVL logo is the one uvlhub drew from its own static folder. It comes
+with no licence statement, and uvlhub's repository declares none, so it is
+shipped as the Universal Variability Language's mark, to name the language
+in the panel, and its terms are still to be confirmed with the UVL authors.
 
 ## Develop
 
