@@ -47,6 +47,12 @@ def init_feature(app):
 
     cap_the_uploads(app)
 
+    # What dataset's forms call the files and which extensions their file
+    # inputs take, from the types the hub takes: dataset cannot import this
+    # feature, which stands on it.
+    app.add_template_global(artifacts.files_noun, name="hubfile_files_noun")
+    app.add_template_global(artifacts.accept, name="hubfile_accept")
+
     # The raw text of a file is readable from any site, like GitHub's raw
     # URLs: FactLabel and the Flamapy IDE fetch it from their own origins.
     # uvlhub set this in its app factory.

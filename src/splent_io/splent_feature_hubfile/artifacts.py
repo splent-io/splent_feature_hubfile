@@ -54,6 +54,8 @@ class ArtifactType:
     max_size_key: str
     #: Its folder in a dataset's archive (uvl, for a UVL model).
     folder: str
+    #: What the pages call its files, in the plural: "UVL files".
+    noun: str = ""
 
     def extensions(self, config=None) -> list[str]:
         """The extensions it takes, lower case and with their dot, or ["*"]."""
@@ -106,17 +108,25 @@ def _keep_once(registry: dict, type_name: str, fn) -> None:
 
 
 def register_artifact_type(
-    name: str, label: str, *, extensions: str, max_size: str, folder: str | None = None
+    name: str,
+    label: str,
+    *,
+    extensions: str,
+    max_size: str,
+    folder: str | None = None,
+    noun: str | None = None,
 ) -> ArtifactType:
     """Register the file type ``name``: ``extensions`` and ``max_size`` are
     the configuration keys it is read from, ``folder`` its folder in an
-    archive (``name`` by default)."""
+    archive (``name`` by default), ``noun`` what the pages call its files
+    (the label in the plural by default)."""
     kind = ArtifactType(
         name=name,
         label=label,
         extensions_key=extensions,
         max_size_key=max_size,
         folder=folder or name,
+        noun=noun or f"{label}s",
     )
     _types[name] = kind
     return kind
@@ -162,6 +172,29 @@ def type_of(hubfile) -> str:
         return hubfile.artifact_type
     kind = type_for(hubfile.name)
     return kind.name if kind else GENERIC
+
+
+def files_noun(config=None) -> str:
+    """What the pages call the files of the hub: the noun of the one type
+    that takes them ("UVL files" in uvlhub), or "files" when several do, or
+    none."""
+    kinds = artifact_types(config)
+    return kinds[0].noun if len(kinds) == 1 else "files"
+
+
+def accept(hubfile=None, config=None) -> str:
+    """The extensions a file input takes, for its accept attribute: those
+    of the type of ``hubfile``, or of every type the hub takes, or "" for
+    any file."""
+    if hubfile is not None:
+        kind = get_type(type_of(hubfile))
+        kinds = [kind] if kind is not None else []
+    else:
+        kinds = artifact_types(config)
+    extensions = [ext for kind in kinds for ext in kind.extensions(config)]
+    if not extensions or "*" in extensions:
+        return ""
+    return ",".join(dict.fromkeys(extensions))
 
 
 def archive_folder(type_name: str) -> str:
