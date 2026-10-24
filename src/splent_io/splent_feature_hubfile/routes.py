@@ -21,16 +21,17 @@ from splent_framework.hooks.template_hooks import get_template_hooks
 from splent_framework.services.service_locator import service_proxy
 
 from splent_io.splent_feature_auth.decorators import login_required
-from splent_io.splent_feature_dataset.decorators import is_dataset_owner
+from splent_io.splent_feature_dataset.uvl import is_uvl
 from splent_io.splent_feature_hubfile import hubfile_bp
 
 hubfile_view_record_service = service_proxy("HubfileViewRecordService")
 hubfile_download_record_service = service_proxy("HubfileDownloadRecordService")
 
 doi_mapping_service = service_proxy("DOIMappingService")
-dsmetadata_service = service_proxy("DSMetaDataService")
 hubfile_service = service_proxy("HubfileService")
 dataset_service = service_proxy("DataSetService")
+# Who may read a dataset, and so its files: dataset's one rule (DS-2).
+dataset_access = service_proxy("DatasetAccessPolicy")
 
 
 def _render_dataset_with_file(dataset, selected_file):
@@ -210,7 +211,7 @@ def upload_from_github():
 
         # Validar que sea archivo .uvl
         filename = file_path.split("/")[-1]
-        if not filename.lower().endswith(".uvl"):
+        if not is_uvl(filename):
             current_app.logger.warning(f"Invalid file extension: {filename}")
             return jsonify({"message": "File must be a .uvl file"}), 400
 
@@ -343,7 +344,7 @@ def list_github_files():
         uvl_files = [
             item["name"]
             for item in contents
-            if item["type"] == "file" and item["name"].lower().endswith(".uvl")
+            if item["type"] == "file" and is_uvl(item["name"])
         ]
 
         if not uvl_files:
@@ -411,7 +412,6 @@ def clear_temp():
 
 @hubfile_bp.route("/datasets/unsynchronized/<int:dataset_id>/files/<int:file_id>")
 @login_required
-@is_dataset_owner
 def view_unsynchronized_file(dataset_id, file_id):
     # Look up dataset and file in the database.
     dataset = dataset_service.get_by_id(dataset_id)
@@ -419,6 +419,7 @@ def view_unsynchronized_file(dataset_id, file_id):
 
     if not dataset or not selected_file or selected_file.dataset_id != dataset.id:
         abort(404)
+    dataset_access.readable_or_404(dataset)
 
     user_cookie = hubfile_view_record_service.create_cookie(hubfile=selected_file)
     resp = make_response(_render_dataset_with_file(dataset, selected_file))
@@ -436,13 +437,9 @@ def view_uvl_with_doi(doi, filename):
             code=302,
         )
 
-    # 2. Look up the dataset by DOI. Metadata a deletion left behind answers
-    # for no dataset, and read through, it was a 500 (DL-2).
-    ds_meta_data = dsmetadata_service.filter_by_doi(doi)
-    if not ds_meta_data or not ds_meta_data.dataset:
-        abort(404)
-
-    dataset = ds_meta_data.dataset
+    # 2. Look up the dataset by DOI: 404 for metadata a deletion left behind,
+    # 410 (or 451) for a withdrawn dataset (DL-2).
+    dataset = dataset_access.by_doi_or_abort(doi)
 
     # 3. Find the hubfile by name within the dataset.
     selected_file = next(
@@ -486,21 +483,18 @@ def raw_uvl(file_id, filename):
 
 
 def _abort_unless_readable(hubfile):
-    """Files of a dataset with a DOI are public; otherwise only the owner may read them."""
-    dataset = hubfile.dataset
-    is_public = bool(dataset.ds_meta_data and dataset.ds_meta_data.dataset_doi)
-    if not is_public:
-        if not current_user.is_authenticated or dataset.user_id != current_user.id:
-            abort(403)
+    """A file is read by whoever may read its dataset (dataset's access
+    policy, DS-2), and is not there (404) for anyone else: the 403 this
+    answered told a stranger the draft existed."""
+    dataset_access.readable_or_404(hubfile.dataset)
 
 
 @hubfile_bp.route("/hubfiles/<int:file_id>/workbench-content", methods=["GET"])
 def workbench_content(file_id):
     """Return the UVL (and what the domain features add) for a single file.
 
-    Access mirrors the HTML routes:
-      - If the parent dataset has a DOI, the content is public.
-      - Otherwise only the owner (authenticated) may read it.
+    Read by whoever may read the dataset (dataset's access policy), a 404
+    for anyone else, as the HTML routes.
     """
     selected_file = hubfile_service.get_or_404(file_id)
     _abort_unless_readable(selected_file)
@@ -641,12 +635,9 @@ def doi_file_raw(doi, filename):
             code=302,
         )
 
-    ds_meta_data = dsmetadata_service.filter_by_doi(doi)
-    # Metadata a deletion left behind answers for no dataset (DL-2).
-    if not ds_meta_data or not ds_meta_data.dataset:
-        abort(404)
-
-    dataset = ds_meta_data.dataset
+    # 404 for metadata a deletion left behind, 410 (or 451) for a withdrawn
+    # dataset (DL-2).
+    dataset = dataset_access.by_doi_or_abort(doi)
 
     selected_file = next(
         (hf for hf in dataset.files() if filename in (hf.relative_path, hf.name)),

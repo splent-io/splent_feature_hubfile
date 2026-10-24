@@ -15,6 +15,7 @@ from werkzeug.utils import secure_filename
 
 from splent_io.splent_feature_auth.models import User
 from splent_io.splent_feature_dataset.models import DataSet
+from splent_io.splent_feature_dataset.uvl import is_uvl
 from splent_io.splent_feature_hubfile.config import zip_limits
 from splent_io.splent_feature_hubfile.models import (
     Hubfile,
@@ -361,9 +362,10 @@ class UploadIngestService:
         # (relative_dir, source_path) pairs.
         sources: List[Tuple[str, Path]] = []
 
-        # 1) Loose .uvl files sitting directly in temp_root -> dataset root.
-        for p in Path(temp_root).rglob("*.uvl"):
-            if not p.is_file():
+        # 1) Loose .uvl files sitting directly in temp_root -> dataset root,
+        # whatever the case of their extension (UV-2).
+        for p in Path(temp_root).rglob("*"):
+            if not (p.is_file() and is_uvl(p.name)):
                 continue
             if str(p).startswith(extract_root) or str(p).startswith(stage_dir):
                 continue
@@ -388,7 +390,7 @@ class UploadIngestService:
                 shutil.rmtree(extract_root, ignore_errors=True)
                 raise
 
-            zip_uvls = [p for p in subdir.rglob("*.uvl") if p.is_file()]
+            zip_uvls = [p for p in subdir.rglob("*") if p.is_file() and is_uvl(p.name)]
             rel_dirs = [
                 self._sanitize_rel_dir(str(p.parent.relative_to(subdir)))
                 for p in zip_uvls

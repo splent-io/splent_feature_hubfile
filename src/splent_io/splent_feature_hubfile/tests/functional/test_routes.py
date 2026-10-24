@@ -168,6 +168,8 @@ def test_raw_refuses_a_wrong_filename(
 def test_files_of_a_local_dataset_are_for_its_owner_only(
     test_client, make_user, make_dataset, make_hubfile, login
 ):
+    """Anyone else is told the file is not there (404), the visitor and the
+    signed-in stranger alike: dataset's access policy (DS-2)."""
     dataset_id, file_id = _public_file(
         test_client, make_user, make_dataset, make_hubfile, doi=None
     )
@@ -181,9 +183,9 @@ def test_files_of_a_local_dataset_are_for_its_owner_only(
         f"/hubfile/to_latex_zip/{file_id}",
     ]
 
-    assert [test_client.get(u).status_code for u in urls] == [403] * 5
+    assert [test_client.get(u).status_code for u in urls] == [404] * 5
     login("other@example.com")
-    assert [test_client.get(u).status_code for u in urls] == [403] * 5
+    assert [test_client.get(u).status_code for u in urls] == [404] * 5
     assert (
         test_client.get(
             f"/datasets/unsynchronized/{dataset_id}/files/{file_id}"
