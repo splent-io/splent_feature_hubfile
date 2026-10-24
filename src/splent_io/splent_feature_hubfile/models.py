@@ -33,9 +33,9 @@ class Hubfile(db.Model):
     # hubfile 0.4, read from there until storage-migrate moves it.
     storage_key = db.Column(db.String(255))
     # What storage-migrate found when it moved the file: ok, missing (no file
-    # where the row said), mismatch (its size or checksum is not the row's) or
-    # unverified (a checksum of no known algorithm, as the seeds'). ok for a
-    # file stored since.
+    # where the row said), mismatch (its size or checksum is not the row's),
+    # unverified (a checksum of no known algorithm, as the seeds') or conflict
+    # (another file at its key). ok for a file stored since.
     storage_status = db.Column(db.String(16))
     # The algorithm of ``checksum``: sha256, or md5 for the rows uvlhub wrote
     # before 2.0 (DM-16). content_sha256 is the sha256 of the content

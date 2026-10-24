@@ -83,7 +83,8 @@ checksum with its algorithm, and the sha256 of its content is written down
 (DM-16). It moves all the same when they differ, as `mismatch`; a checksum
 of no known algorithm (the seeds') moves as `unverified`; a row whose file
 is not there keeps no key, as `missing`, and is looked for again on the
-next run. The command commits each dataset, so it can stop and run again: a
+next run; one with another file at its key, which does not match it,
+keeps none either, as `conflict`. The command commits each dataset, so it can stop and run again: a
 row with a key is done, and a file already at its key from a run cut short
 is taken as it is. The files of the old layout no row names are listed and
 stay. A dry run works on a database that does not have this release's

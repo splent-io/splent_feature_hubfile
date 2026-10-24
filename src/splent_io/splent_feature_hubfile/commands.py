@@ -140,15 +140,13 @@ def _planned(storage, legacy, row, source, with_columns) -> str:
     key = storage.source_key(row.dataset_id, row.id)
     origin = legacy._source_backend(storage, source)
     old_key = storage.legacy_source_key(row, owner_id=row.user_id)
-    if storage.backend.exists(key):
-        location = storage.backend
-        path_key = key
-    elif origin.exists(old_key):
-        location = origin
-        path_key = old_key
-    else:
+    if storage.backend.exists(key) and not origin.exists(old_key):
+        with storage.backend.local_file(key) as path:
+            status, _, _ = legacy.verify(path, row.size, row.checksum)
+        return legacy.CONFLICT if status == legacy.MISMATCH else status
+    if not origin.exists(old_key):
         return legacy.MISSING
-    with location.local_file(path_key) as path:
+    with origin.local_file(old_key) as path:
         status, _, _ = legacy.verify(path, row.size, row.checksum)
     return status
 
@@ -168,6 +166,11 @@ def _report(counts, orphans, total, dry_run, verbose):
         f"{counts['unverified']} unverified), {counts['done']} already under "
         f"their key, {counts['missing']} missing."
     )
+    if counts["conflict"]:
+        click.echo(
+            f"{counts['conflict']} files have another file at their key, which "
+            "is not theirs: they keep none, for an operator to look at."
+        )
     if orphans:
         click.echo(
             f"{len(orphans)} files of the old layout belong to no file of a "

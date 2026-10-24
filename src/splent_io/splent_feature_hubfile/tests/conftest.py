@@ -7,6 +7,17 @@ from splent_framework.fixtures.fixtures import *  # noqa: F401,F403
 PASSWORD = "secret-123456"
 
 
+@pytest.fixture(autouse=True)
+def _a_store_of_its_own(tmp_path, monkeypatch):
+    """Every test keeps its files under tmp_path. The test app is the
+    product's, with the product's protected uploads, and the tests that did
+    not point them elsewhere wrote into the store of the dev app, whose ids
+    the test database repeats: a dataset deleted here sent the dev app's
+    files of the same id to the trash."""
+    monkeypatch.setenv("PROTECTED_UPLOADS_DIR", str(tmp_path / "protected"))
+    monkeypatch.setenv("UPLOADS_DIR", str(tmp_path / "uploads"))
+
+
 @pytest.fixture
 def storage(tmp_path, monkeypatch, test_app):
     """Point the hub's storage (PROTECTED_UPLOADS_DIR, and HUBFILE_STORAGE_ROOT

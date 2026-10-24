@@ -19,7 +19,10 @@ of uvlhub before 2.0), and the sha256 of its content is written down
 whatever the checksum is (DM-16). It moves all the same if they differ, and
 says ``mismatch``; a checksum of no known algorithm (the seeds') moves as
 ``unverified``; a row whose file is not there stays without a key, as
-``missing``, and is looked for again on the next run.
+``missing``, and is looked for again on the next run. A file already at
+the row's key is taken as the row's only when it matches it (a run cut
+short); one that does not is someone else's, and the row stays without a
+key, as ``conflict``, for an operator.
 
 The command (``splent feature:hubfile storage-migrate``) goes dataset by
 dataset and commits each one, so it can stop and run again: a row with a
@@ -49,6 +52,7 @@ OK = "ok"
 MISSING = "missing"
 MISMATCH = "mismatch"
 UNVERIFIED = "unverified"
+CONFLICT = "conflict"
 
 
 def digests(path: str) -> dict:
@@ -106,10 +110,15 @@ def settle(hubfile, owner_id, storage=None, source=None, link=False, session=Non
     old_key = storage.legacy_source_key(hubfile, owner_id=owner_id)
     key = storage.source_key(hubfile.dataset_id, hubfile.id)
 
-    if storage.backend.exists(key):
-        # A run cut short moved it and did not commit: it is the file.
+    if storage.backend.exists(key) and not origin.exists(old_key):
+        # A run cut short moved it and did not commit: it is the file, if it
+        # is the row's.
         with storage.backend.local_file(key) as path:
             status, algo, sha256 = verify(path, hubfile.size, hubfile.checksum)
+        if status == MISMATCH:
+            hubfile.storage_status = CONFLICT
+            hubfile.checksum_algo = algo
+            return CONFLICT
     elif origin.exists(old_key):
         with origin.local_file(old_key) as path:
             status, algo, sha256 = verify(path, hubfile.size, hubfile.checksum)

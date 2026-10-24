@@ -200,3 +200,23 @@ def test_a_dataset_is_settled_in_the_callers_transaction(old_layout, store):
 
     assert _row(ids["ok"]).storage_key == f"datasets/{first.id}/src/{ids['ok']}"
     assert not old.exists()
+
+
+def test_a_file_at_the_key_that_is_not_the_rows_is_not_taken(run, old_layout, store):
+    """Something else wrote to the key (a test of another database, say): it
+    is not a run cut short, and the row keeps no key."""
+    ids, (_, first) = old_layout
+    old = store / f"user_{first.user_id}/dataset_{first.id}/uvl/sub/a.uvl"
+    os.remove(old)
+    stray = store / f"datasets/{first.id}/src/{ids['ok']}"
+    stray.parent.mkdir(parents=True)
+    stray.write_text("someone else's")
+
+    planned = run("--dry-run", "--dataset", str(first.id))
+    output = run("--dataset", str(first.id))
+
+    assert "1 files have another file at their key" in planned
+    assert "1 files have another file at their key" in output
+    row = _row(ids["ok"])
+    assert (row.storage_key, row.storage_status) == (None, "conflict")
+    assert stray.read_text() == "someone else's"
