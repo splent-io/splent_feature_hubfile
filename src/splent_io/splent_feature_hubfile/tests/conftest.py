@@ -43,7 +43,7 @@ def isolated_artifacts(monkeypatch):
     """Register file types, validators and handlers for one test only."""
     from splent_io.splent_feature_hubfile import artifacts
 
-    for name in ("_types", "_validators", "_handlers", "_derived"):
+    for name in ("_types", "_validators", "_handlers", "_removal_handlers", "_derived"):
         registry = getattr(artifacts, name)
         monkeypatch.setattr(
             artifacts,

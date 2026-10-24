@@ -29,7 +29,13 @@ CONFIG = {
 def registry(isolated_artifacts):
     """Two types and nothing else: the checks, handlers and derived formats
     the features of the product registered are left out."""
-    for table in ("_types", "_validators", "_handlers", "_derived"):
+    for table in (
+        "_types",
+        "_validators",
+        "_handlers",
+        "_removal_handlers",
+        "_derived",
+    ):
         getattr(isolated_artifacts, table).clear()
     isolated_artifacts.register_artifact_type(
         "uvl", "UVL model", extensions="UVL_EXTENSIONS", max_size="UVL_MAX_SIZE"
@@ -171,6 +177,23 @@ def test_the_handlers_of_a_type_run_for_its_files(registry):
     registry.run_ingest_handlers(File())
     File.artifact_type = "file"
     registry.run_ingest_handlers(File())
+
+    assert ran == ["m.uvl"]
+
+
+def test_the_removal_handlers_of_a_type_run_for_its_files(registry):
+    ran = []
+    registry.register_removal_handler("uvl", lambda hubfile: ran.append(hubfile.name))
+    # Registered again when the app is built again: kept once.
+    registry.register_removal_handler("uvl", lambda hubfile: ran.append(hubfile.name))
+
+    class File:
+        artifact_type = "uvl"
+        name = "m.uvl"
+
+    registry.run_removal_handlers(File())
+    File.artifact_type = "file"
+    registry.run_removal_handlers(File())
 
     assert ran == ["m.uvl"]
 

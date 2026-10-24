@@ -15,6 +15,10 @@ of it may be, and the features that know more about it add to it:
 - ``register_ingest_handler(type, fn)``: ``fn(hubfile)`` runs when a file of
   the type joins a dataset, in the same transaction. uvl gives a UVL model
   its feature model there.
+- ``register_removal_handler(type, fn)``: ``fn(hubfile)`` runs when a file of
+  the type leaves a dataset that stays (a draft's file removed,
+  HubfileService.remove), in the same transaction, before its row goes:
+  what the ingest handler made of it goes with it (uvl's feature model).
 - ``register_derived_format(name, extension, type)``: what a feature derives
   from each file of the type, stored by the storage under the file's key
   (uvl's Glencoe, DIMACS and SPLOT exports), which a dataset's archive
@@ -83,6 +87,7 @@ class DerivedFormat:
 _types: dict[str, ArtifactType] = {}
 _validators: dict[str, list] = {}
 _handlers: dict[str, list] = {}
+_removal_handlers: dict[str, list] = {}
 _derived: dict[str, DerivedFormat] = {}
 
 
@@ -141,6 +146,12 @@ def register_ingest_validator(type_name: str, validator) -> None:
 def register_ingest_handler(type_name: str, handler) -> None:
     """``handler(hubfile)`` runs as a file of ``type_name`` joins a dataset."""
     _keep_once(_handlers, type_name, handler)
+
+
+def register_removal_handler(type_name: str, handler) -> None:
+    """``handler(hubfile)`` runs as a file of ``type_name`` leaves a dataset
+    that stays."""
+    _keep_once(_removal_handlers, type_name, handler)
 
 
 def register_derived_format(name: str, extension: str, source_type: str) -> None:
@@ -256,6 +267,11 @@ def validate_on_ingest(
 
 def run_ingest_handlers(hubfile) -> None:
     for handler in _handlers.get(type_of(hubfile), ()):
+        handler(hubfile)
+
+
+def run_removal_handlers(hubfile) -> None:
+    for handler in _removal_handlers.get(type_of(hubfile), ()):
         handler(hubfile)
 
 

@@ -150,6 +150,57 @@ class HubfileService(BaseService):
         hubfile.storage_key = key
         return self._announce(hubfile)
 
+    def copy_into(self, dataset_id: int, hubfile: Hubfile) -> Hubfile:
+        """Add a copy of ``hubfile`` to dataset ``dataset_id``, in the
+        caller's transaction: the same name, folder, type and content, under
+        a key of its own, and what is derived from it. The store copies the
+        bytes without reading them where it can (a hard link on a local
+        disk); a rollback takes the copy away. The file type runs its
+        handlers as for any file that joins a dataset (uvl gives the copy a
+        feature model of its own), and hubfile-created announces it.
+
+        What dataset's new version starts from: every file of the version
+        it comes from (DL-4).
+        """
+        copy = self.repository.create(
+            commit=False,
+            dataset_id=dataset_id,
+            name=hubfile.name,
+            directory_path=hubfile.directory_path,
+            size=hubfile.size,
+            checksum=hubfile.checksum,
+            checksum_algo=hubfile.checksum_algo,
+            content_sha256=hubfile.content_sha256,
+            artifact_type=hubfile.artifact_type,
+            storage_status="ok",
+        )
+        storage = StorageService()
+        key = storage.source_key(dataset_id, copy.id)
+        storage.copy_key(storage.key_of(hubfile), key)
+        copy.storage_key = key
+        storage.copy_derived(hubfile, copy)
+        return self._announce(copy)
+
+    def remove(self, hubfile: Hubfile) -> None:
+        """Take ``hubfile`` out of its dataset, which stays, in the caller's
+        transaction: what its type made of it on its way in (uvl's feature
+        model, artifacts.register_removal_handler), its view and download
+        records, and the row. Its content and what is derived from it go to
+        the trash once the transaction commits (models.py); a rollback keeps
+        them."""
+        from splent_io.splent_feature_hubfile import artifacts
+
+        artifacts.run_removal_handlers(hubfile)
+        self.delete_records_of([hubfile.id])
+        dataset = hubfile.dataset
+        if dataset is not None and hubfile in dataset.hubfiles:
+            # The dataset's hubfiles are delete-orphan: leaving the list
+            # deletes the row.
+            dataset.hubfiles.remove(hubfile)
+        else:
+            self.repository.session.delete(hubfile)
+        self.repository.session.flush()
+
     def _announce(self, hubfile: Hubfile) -> Hubfile:
         """The file type's handlers, then hubfile-created, once the content
         is at its key: the domain features (uvl, factlabel) read it."""

@@ -607,6 +607,25 @@ class StorageService:
         on_rollback(lambda: self.backend.delete(key), session)
         on_commit(lambda: self.backend.delete(source_key), session)
 
+    def copy_key(self, source_key: str, key: str, *, session=None):
+        """Put the bytes of ``source_key`` at ``key`` too, now, and keep
+        both: a file copied into another dataset. A rollback of ``session``
+        takes ``key`` away."""
+        key = check_key(key)
+        self.backend.copy(source_key, key)
+        on_rollback(lambda: self.backend.delete(key), session)
+
+    def copy_derived(self, hubfile, copy, *, session=None) -> None:
+        """Give ``copy`` what was derived from ``hubfile``, the file it is a
+        copy of, under its own keys: the same content derives the same, so
+        it is not made again. A rollback takes the copies away."""
+        source = self.derived_prefix(hubfile)
+        if not self.backend.exists(source):
+            return
+        target = self.derived_prefix(copy)
+        for key in self.backend.keys(source):
+            self.copy_key(key, f"{target}/{key[len(source) + 1 :]}", session=session)
+
     def delete_after_commit(self, key: str, session=None) -> None:
         on_commit(lambda: self.backend.delete(key), session)
 

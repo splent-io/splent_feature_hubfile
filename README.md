@@ -197,6 +197,8 @@ feature that knows it, and names the configuration keys of its extensions
 `register_ingest_validator(type, fn)` adds a check, `fn(path, name)`
 answering what is wrong with the file; `register_ingest_handler(type, fn)`
 runs as a file of the type joins a dataset (uvl gives a UVL model its
+feature model); `register_removal_handler(type, fn)` runs as a file of the
+type leaves a dataset that stays, before its row goes (uvl lets go of the
 feature model); `register_derived_format(name, extension, type)` names
 what a feature derives from each file of the type, so an archive of a
 dataset carries it. A file every check takes is stored; one refused by any
@@ -219,6 +221,21 @@ the cap of the rest, and one the deployment's environment sets is kept. A
 body over the cap is a 413 the zone shows as the file's error. In uvlhub
 that is 100 MiB and 1 MiB, so nginx's `client_max_body_size` needs to be
 `101M` at least.
+
+## Copying and removing a file
+
+dataset's new version starts as a copy of every file of the version it
+comes from, and its owner adds, replaces and removes files before
+publishing it (DL-4). `HubfileService.copy_into(dataset_id, hubfile)` adds
+a copy to another dataset, in the caller's transaction: the same name,
+folder, type and content, under a key of its own (`StorageService.copy_key`,
+a hard link on a local disk), and what was derived from it
+(`copy_derived`). It runs the type's handlers as any file that joins a
+dataset does, and announces it with `hubfile-created`. `remove(hubfile)`
+takes a file out of a dataset that stays: the type's removal handlers, its
+view and download records and its row, and its content goes to the trash
+once the removal commits. Both came in 0.8.0; dataset asks for them and
+does without on an older release.
 
 ## An account that goes
 
