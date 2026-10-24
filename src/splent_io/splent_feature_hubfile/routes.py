@@ -436,9 +436,10 @@ def view_uvl_with_doi(doi, filename):
             code=302,
         )
 
-    # 2. Look up the dataset by DOI.
+    # 2. Look up the dataset by DOI. Metadata a deletion left behind answers
+    # for no dataset, and read through, it was a 500 (DL-2).
     ds_meta_data = dsmetadata_service.filter_by_doi(doi)
-    if not ds_meta_data:
+    if not ds_meta_data or not ds_meta_data.dataset:
         abort(404)
 
     dataset = ds_meta_data.dataset
@@ -641,7 +642,8 @@ def doi_file_raw(doi, filename):
         )
 
     ds_meta_data = dsmetadata_service.filter_by_doi(doi)
-    if not ds_meta_data:
+    # Metadata a deletion left behind answers for no dataset (DL-2).
+    if not ds_meta_data or not ds_meta_data.dataset:
         abort(404)
 
     dataset = ds_meta_data.dataset
