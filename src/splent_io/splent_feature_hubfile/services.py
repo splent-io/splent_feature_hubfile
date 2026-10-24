@@ -169,8 +169,11 @@ class HubfileService(BaseService):
 
         The new content goes under a key of its own, so the old one stays
         until the replacement commits and is trashed then; a rollback takes
-        the new one away. The domain features redo their work after the
-        commit (notify_changed).
+        the new one away. What was derived from the old content goes with it
+        when the replacement commits (PB-7): until the domain features redo
+        their work (notify_changed), the file has nothing derived, rather
+        than what was derived from another content, and a deposit made
+        meanwhile waits for it or goes without it.
         """
         from splent_io.splent_feature_hubfile import artifacts
         from splent_io.splent_feature_hubfile.uploads import UploadError
@@ -189,6 +192,7 @@ class HubfileService(BaseService):
         storage.place(filepath, key)
         if previous:
             storage.delete_after_commit(previous)
+        storage.delete_after_commit(storage.derived_prefix(hubfile))
         checksum = self._calculate_checksum(filepath)
         hubfile.storage_key = key
         hubfile.storage_status = "ok"

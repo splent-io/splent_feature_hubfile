@@ -32,6 +32,13 @@ transaction decides what stays: once it commits, the copy the file came from
 goes (a staged upload, say); if it rolls back, the file placed goes. So a
 committed row always has its bytes, and a refused upload leaves none behind.
 The files of a deleted dataset go to the trash once the deletion commits.
+
+What a publication deposits is written from a manifest of the dataset's
+files (PB-7): the rows, in a fixed order, each with where it goes in the
+archive and the key it is read from, so the same files make the same
+archive byte for byte, and nothing a crash left in a folder goes with it.
+The archive is written next to its name and renamed onto it, like any
+file of the store.
 """
 
 import hashlib
@@ -41,7 +48,9 @@ import secrets
 import shutil
 import tempfile
 import time
+import zipfile
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
 
 import pytz
@@ -71,6 +80,37 @@ CHUNK = 64 * 1024
 
 class StorageKeyError(ValueError):
     """A key that would leave the store, or that no file can have."""
+
+
+#: The time every entry of a manifest's archive says it was written: the
+#: earliest a ZIP can hold, so the bytes depend on the files alone.
+ARCHIVE_TIME = (1980, 1, 1, 0, 0, 0)
+
+
+@dataclass(frozen=True)
+class ManifestEntry:
+    """A file of a deposit: where it goes in the archive, the key it is
+    read from, and what the row says it is (unknown for what is derived)."""
+
+    path: str
+    key: str
+    size: int | None = None
+    sha256: str | None = None
+
+
+@dataclass(frozen=True)
+class Manifest:
+    """What a deposit of a dataset holds (StorageService.manifest).
+
+    ``entries`` in the order the archive holds them, by their path.
+    ``absent`` names the files of the dataset the store does not have, and
+    ``missing`` what a file type derives and is not made yet: both by the
+    path they would have in the archive.
+    """
+
+    entries: tuple[ManifestEntry, ...]
+    absent: tuple[str, ...] = ()
+    missing: tuple[str, ...] = ()
 
 
 def check_key(key) -> str:
@@ -673,6 +713,80 @@ class StorageService:
                 written += 1
         return written
 
+    def manifest(self, dataset, derived=False) -> Manifest:
+        """What a deposit of ``dataset`` holds (PB-7): each file of it, at
+        ``<folder>/<relative path>`` as write_archive lays it out, and with
+        ``derived`` what its type derives from it, at
+        ``<format>/<folder of the file>/<name>.<extension>``.
+
+        From the rows, never from walking a folder, and sorted by path, so
+        it does not depend on the order of the rows or on what is on disk
+        besides. A file the store does not have goes to ``absent``, and what
+        is derived and not made yet (it is being made, or it could not be)
+        to ``missing``: the caller decides whether to wait, or to go
+        without.
+        """
+        from splent_io.splent_feature_hubfile import artifacts
+
+        entries, absent, missing = [], [], []
+        for hubfile in dataset.files():
+            kind = artifacts.type_of(hubfile)
+            path = f"{artifacts.archive_folder(kind)}/{hubfile.relative_path}"
+            if not self.exists(hubfile):
+                absent.append(path)
+                continue
+            entries.append(
+                ManifestEntry(
+                    path=path,
+                    key=self.key_of(hubfile),
+                    size=hubfile.size,
+                    sha256=hubfile.content_sha256,
+                )
+            )
+            if not derived:
+                continue
+            folder = f"{hubfile.directory_path}/" if hubfile.directory_path else ""
+            for fmt in artifacts.derived_formats(kind):
+                derived_path = (
+                    f"{fmt.name}/{folder}{derived_name(hubfile.name, fmt.extension)}"
+                )
+                key = self.derived_location(hubfile, fmt.name, fmt.extension)
+                if key is None:
+                    missing.append(derived_path)
+                else:
+                    entries.append(ManifestEntry(path=derived_path, key=key))
+        return Manifest(
+            entries=tuple(sorted(entries, key=lambda entry: entry.path)),
+            absent=tuple(sorted(absent)),
+            missing=tuple(sorted(missing)),
+        )
+
+    def write_manifest(self, manifest: Manifest, path: str) -> None:
+        """Write the archive of ``manifest`` to the local ``path``, whole or
+        not at all: next to it first, then renamed onto it.
+
+        The same manifest, with the same files behind its keys, makes the
+        same bytes: its order, one time for every entry (ARCHIVE_TIME), the
+        same permissions and the same compression.
+        """
+        part = f"{path}.{secrets.token_hex(4)}.part"
+        try:
+            with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as archive:
+                for entry in manifest.entries:
+                    info = zipfile.ZipInfo(entry.path, date_time=ARCHIVE_TIME)
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    info.create_system = 3
+                    info.external_attr = 0o100644 << 16
+                    with (
+                        self.backend.open(entry.key) as source,
+                        archive.open(info, "w") as target,
+                    ):
+                        shutil.copyfileobj(source, target, CHUNK)
+            os.replace(part, path)
+        finally:
+            if os.path.exists(part):
+                os.remove(part)
+
     @staticmethod
     def archive_formats() -> list[str]:
         """The folders an archive of a dataset can hold: those of the file
@@ -737,6 +851,8 @@ def _remove(path: str) -> None:
 
 __all__ = [
     "LocalStorageBackend",
+    "Manifest",
+    "ManifestEntry",
     "StorageBackend",
     "StorageKeyError",
     "StorageService",

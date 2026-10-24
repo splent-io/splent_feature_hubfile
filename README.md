@@ -31,7 +31,9 @@ A key names neither the owner nor the file, so a transfer is an UPDATE of
 the dataset's owner, and a name with spaces, accents or a `..` in it is
 only a column. A file whose content is replaced gets a key of its own,
 `datasets/<id>/src/<file>-<revision>`, and the old one goes once the
-replacement commits. The row says where its file is (`storage_key`), what
+replacement commits, and so does what was derived from it (PB-7): until
+the domain features derive it again, the file has nothing derived rather
+than what came of another content. The row says where its file is (`storage_key`), what
 was found when it moved (`storage_status`), what its checksum is
 (`checksum_algo`: sha256, or md5 for the rows of uvlhub before 2.0), the
 sha256 of its content whatever the checksum is (`content_sha256`), and its
@@ -56,6 +58,21 @@ row always has its bytes, and a refused upload leaves none. A deleted file,
 or every file of a deleted dataset, goes to the trash once the deletion
 commits, and a rollback keeps them where they were. The hubfile-created
 signal comes once the content is at its key.
+
+### What a publication deposits (PB-7)
+
+`StorageService.manifest(dataset, derived=False)` is the list of what a
+deposit of a dataset holds, from its rows, never from walking a folder:
+each file at `<folder of its type>/<relative path>`, and with `derived`
+what its type derives from it, at `<format>/<folder>/<name>.<extension>`,
+sorted by that path. A file the store does not have is `absent`, and what
+is derived and not made yet `missing`, so the caller decides whether to
+wait or to go without (dataset's `DATASET_DEPOSIT_CONTENT`).
+`write_manifest(manifest, path)` writes its ZIP whole or not at all, next to
+the path and renamed onto it, and the same files make the same bytes: one
+order, one time for every entry, the same permissions and compression.
+dataset's publication packages every deposit this way; the downloads keep
+`write_archive`.
 
 ### Moving the layout of hubfile 0.4
 
