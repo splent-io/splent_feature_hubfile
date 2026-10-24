@@ -44,6 +44,17 @@ Every setting has a working default, declared in `[tool.splent.config]`.
 A ZIP over any of them is refused with `ZipLimitError` (a `ValueError`) and
 leaves nothing unpacked.
 
+## Who reads a file
+
+A file is read by whoever may read its dataset: hubfile asks dataset's
+access policy (`DatasetAccessPolicy`, through the service locator) on every
+route that serves a file, its page, its LaTeX or its workbench content, and
+anyone else gets a 404, as for a file that does not exist. The routes that
+take a DOI go through the policy's lookup by DOI: a 404 for metadata a
+deletion left without its dataset, and 410 (451 for a legal reason) for a
+withdrawn dataset. Which uploaded files are UVL models is dataset's
+`is_uvl`'s answer, whatever the case of their extension.
+
 ## An account that goes
 
 hubfile listens to auth's `user-deleting`: the account's visits to files and

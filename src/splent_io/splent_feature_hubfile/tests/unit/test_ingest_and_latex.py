@@ -65,6 +65,19 @@ def test_prepare_uvls_collects_loose_and_zipped_files(tmp_path):
     assert os.path.isdir(stage_dir)
 
 
+def test_prepare_uvls_takes_an_extension_in_any_case(tmp_path):
+    """A Model.UVL is a model, loose or in a ZIP (UV-2): dataset's is_uvl."""
+    root = tmp_path / "temp"
+    root.mkdir()
+    (root / "A.UVL").write_text("features\n    A")
+    with zipfile.ZipFile(root / "models.zip", "w") as zf:
+        zf.writestr("b.Uvl", "features\n    B")
+
+    _stage_dir, staged = _ingest().prepare_uvls(str(root))
+
+    assert sorted(os.path.basename(p) for p in staged) == ["A.UVL", "b.Uvl"]
+
+
 def test_prepare_uvls_preserves_folders_from_a_zip(tmp_path):
     root = tmp_path / "temp"
     root.mkdir()
