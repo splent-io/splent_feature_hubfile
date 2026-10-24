@@ -53,7 +53,7 @@ docker     = []
 
 [tool.splent.contract.requires]
 features = ["auth", "dataset>=0.1.1"]
-env_vars = ["HUBFILE_TASKS_MODE"]
+env_vars = ["HUBFILE_MAX_FILES", "HUBFILE_MAX_UNZIPPED_BYTES", "HUBFILE_MAX_ZIP_RATIO", "HUBFILE_TASKS_MODE"]
 signals  = []
 
 [tool.splent.contract.extensible]
@@ -79,3 +79,11 @@ routes    = true
 # product's port offset, so two products can run at once.
 [tool.splent.config]
 HUBFILE_TASKS_MODE = ""
+# The most bytes the ZIPs of one upload may unpack to (512 MiB), counted as
+# they unpack, whatever their headers claim.
+HUBFILE_MAX_UNZIPPED_BYTES = 536870912
+# The most files the ZIPs of one upload may hold.
+HUBFILE_MAX_FILES = 20000
+# The most a file of more than 1 MiB may grow from its compressed size; a
+# ZIP bomb grows by a thousand times or more.
+HUBFILE_MAX_ZIP_RATIO = 200

@@ -8,13 +8,14 @@ import zipfile
 from pathlib import Path
 from typing import List, Tuple
 
-from flask import current_app, request
+from flask import current_app, has_app_context, request
 from flask_login import current_user
 from splent_framework.services.BaseService import BaseService
 from werkzeug.utils import secure_filename
 
 from splent_io.splent_feature_auth.models import User
 from splent_io.splent_feature_dataset.models import DataSet
+from splent_io.splent_feature_hubfile.config import zip_limits
 from splent_io.splent_feature_hubfile.models import (
     Hubfile,
     HubfileDownloadRecord,
@@ -200,6 +201,15 @@ class HubfileViewRecordService(BaseService):
         return user_cookie
 
 
+# Members smaller than this are never judged by how much they grow: a short
+# UVL file of repeated lines can compress a hundred times and be harmless.
+RATIO_FLOOR = 1024 * 1024
+
+
+class ZipLimitError(ValueError):
+    """An uploaded ZIP that would unpack to more than the hub takes (HF-2)."""
+
+
 class UploadIngestService:
     """
     Prepare UVL files for processing:
@@ -208,8 +218,13 @@ class UploadIngestService:
       - Stage them, keeping the folder structure found inside each zip.
     """
 
-    def __init__(self, logger=None):
+    def __init__(self, logger=None, max_bytes=None, max_files=None, max_ratio=None):
         self.logger = logger or logging.getLogger(__name__)
+        self.limits = {
+            "max_bytes": max_bytes,
+            "max_files": max_files,
+            "max_ratio": max_ratio,
+        }
 
     def _strip_uuid_prefix(self, name: str) -> str:
         """Remove UUID_ prefixes from file names, if present."""
@@ -217,14 +232,55 @@ class UploadIngestService:
 
     # -------- utils -------- #
 
-    def _safe_extract_zip(self, zip_path: str, dest_dir: str) -> None:
-        """Extract while preventing path traversal."""
+    def _limits(self) -> dict:
+        """HUBFILE_MAX_UNZIPPED_BYTES, HUBFILE_MAX_FILES and
+        HUBFILE_MAX_ZIP_RATIO: the app's inside one, else the environment's,
+        and whatever this service was built with on top."""
+        limits = zip_limits(current_app.config if has_app_context() else None)
+        limits.update({k: v for k, v in self.limits.items() if v is not None})
+        return limits
+
+    def _safe_extract_zip(self, zip_path: str, dest_dir: str, budget=None) -> None:
+        """Extract while preventing path traversal and ZIP bombs.
+
+        ``budget`` holds the bytes and files the upload may still unpack to
+        (``bytes``, ``files``), shared by every ZIP of one upload, and
+        ``ratio``. The members are counted before anything is written, and
+        the bytes as they are written, whatever the headers claim: a ZIP
+        that would go past either, or a large member that grows more than
+        ``ratio`` times, is refused with ZipLimitError (HF-2).
+        """
+        if budget is None:
+            limits = self._limits()
+            budget = {
+                "bytes": limits["max_bytes"],
+                "files": limits["max_files"],
+                "ratio": limits["max_ratio"],
+            }
+        name = Path(zip_path).name
         with zipfile.ZipFile(zip_path, "r") as zf:
-            for member in zf.infolist():
+            members = [member for member in zf.infolist() if not member.is_dir()]
+            if len(members) > budget["files"]:
+                raise ZipLimitError(
+                    f"{name} holds {len(members)} files, more than an upload "
+                    f"may unpack ({budget['files']} at most)."
+                )
+            for member in members:
+                if member.file_size > RATIO_FLOOR and member.file_size > budget[
+                    "ratio"
+                ] * max(member.compress_size, 1):
+                    raise ZipLimitError(
+                        f"{name} looks like a ZIP bomb: {member.filename} grows "
+                        f"from {member.compress_size} to {member.file_size} bytes."
+                    )
+            if sum(member.file_size for member in members) > budget["bytes"]:
+                raise ZipLimitError(
+                    f"{name} unpacks to more than an upload may hold "
+                    f"({budget['bytes']} bytes at most)."
+                )
+            for member in members:
                 # Normalize and reject absolute or .. paths.
                 member_path = Path(member.filename)
-                if member.is_dir():
-                    continue
                 target_path = Path(dest_dir) / member_path
                 # Containment check.
                 target_path_resolved = target_path.resolve()
@@ -236,7 +292,16 @@ class UploadIngestService:
                     )
                 target_path.parent.mkdir(parents=True, exist_ok=True)
                 with zf.open(member, "r") as src, open(target_path, "wb") as dst:
-                    shutil.copyfileobj(src, dst)
+                    # Counted as written: a header can claim less than the
+                    # member unpacks to.
+                    while chunk := src.read(64 * 1024):
+                        budget["bytes"] -= len(chunk)
+                        if budget["bytes"] < 0:
+                            raise ZipLimitError(
+                                f"{name} unpacks to more than an upload may hold."
+                            )
+                        dst.write(chunk)
+                budget["files"] -= 1
 
     def _unique_dest(self, dest_dir: str, filename: str) -> str:
         """Produce a unique name if the target already exists."""
@@ -304,13 +369,24 @@ class UploadIngestService:
                 continue
             sources.append(("", p))
 
-        # 2) Every ZIP, keeping its internal folders.
+        # 2) Every ZIP, keeping its internal folders. The ZIPs of one upload
+        # share one budget of bytes and files.
         zip_paths = [str(p) for p in Path(temp_root).glob("*.zip")]
         self.logger.info(f"[INGEST] Zips detected: {len(zip_paths)}")
+        limits = self._limits()
+        budget = {
+            "bytes": limits["max_bytes"],
+            "files": limits["max_files"],
+            "ratio": limits["max_ratio"],
+        }
         for zp in zip_paths:
             subdir = Path(extract_root) / f"{Path(zp).stem}_{uuid.uuid4().hex[:8]}"
             subdir.mkdir(parents=True, exist_ok=True)
-            self._safe_extract_zip(zp, str(subdir))
+            try:
+                self._safe_extract_zip(zp, str(subdir), budget)
+            except ZipLimitError:
+                shutil.rmtree(extract_root, ignore_errors=True)
+                raise
 
             zip_uvls = [p for p in subdir.rglob("*.uvl") if p.is_file()]
             rel_dirs = [
