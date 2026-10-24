@@ -61,11 +61,12 @@ def test_creating_a_hubfile_announces_it_with_its_path(
         hubfile_created.disconnect(listener)
 
     assert seen == [(hubfile.id, hubfile.get_full_path())]
+    # Its key, which names neither the owner nor the file; the file is
+    # there when the signal comes.
     assert seen[0][1].endswith(
-        os.path.join(
-            f"user_{dataset.user_id}", f"dataset_{dataset.id}", "uvl", "nested", "a.uvl"
-        )
+        os.path.join("datasets", str(dataset.id), "src", str(hubfile.id))
     )
+    assert open(seen[0][1]).read() == "features\n    Root\n"
 
 
 def test_the_dataset_lists_its_files(

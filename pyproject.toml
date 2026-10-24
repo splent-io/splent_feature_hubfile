@@ -70,15 +70,29 @@ routes    = true
 # This is where a default belongs, whether or not the feature ships a
 # container: docker/.env.example only exists for features that bring a
 # service, and a setting is not infrastructure. A product overrides any of
-# these in its own [tool.splent.config]; it never copies the ones it agrees
-# with. `splent product:env --merge` and `splent product:build` both read
-# this, so dev and deploy see the same values.
-#
-# Types map to what an env file can hold: true becomes "true", a list
-# becomes a comma separated string. Keys ending in _HOST_PORT get the
-# product's port offset, so two products can run at once.
-[tool.splent.config]
+# these in its own [tool.splent.config]
 HUBFILE_TASKS_MODE = ""
+# Where the files are kept, by key (storage.py). Empty is the "hubfile"
+# folder of the protected uploads (PROTECTED_UPLOADS_DIR), where hubfile 0.4
+# kept them, so in production it lives on that volume and moving the old
+# layout to the keys is a rename. A folder elsewhere has to be a volume too.
+HUBFILE_STORAGE_ROOT = ""
+# Which store holds them. Only "local", a folder, for now.
+HUBFILE_STORAGE_BACKEND = "local"
+# How long an upload under way keeps its staged files after the last one
+# came, and how old the other temporaries may get, before the sweep
+# (splent feature:hubfile uploads-cleanup) removes them.
+HUBFILE_UPLOAD_EXPIRY_HOURS = 24
+# The generic file type, for a hub without the UVL layer: the extensions it
+# takes, whatever their case (["*"] takes any file), and how big a file of it
+# may be. Empty takes nothing, so only the types other features register
+# (featuremodel's UVL models) are taken.
+HUBFILE_FILE_EXTENSIONS = []
+HUBFILE_FILE_MAX_SIZE = "20M"
+# The largest ZIP an upload takes, before it unpacks. The upload's request
+# cap, the zone's limit and its help text come from it and from the largest
+# file of each type.
+HUBFILE_ZIP_MAX_SIZE = "100M"
 # The most bytes the ZIPs of one upload may unpack to (512 MiB), counted as
 # they unpack, whatever their headers claim.
 HUBFILE_MAX_UNZIPPED_BYTES = 536870912
@@ -87,3 +101,22 @@ HUBFILE_MAX_FILES = 20000
 # The most a file of more than 1 MiB may grow from its compressed size; a
 # ZIP bomb grows by a thousand times or more.
 HUBFILE_MAX_ZIP_RATIO = 200
+
+# ── Parameters ────────────────────────────────────────────────────────────
+# The type and limits of each key above, which product:validate checks a
+# product's value against and the framework (1.22.0 and later) resolves at
+# boot: default < product < environment, a value of the wrong type stopping
+# the start instead of falling back to the default. An older framework
+# ignores it. deploy: the deployment's .env decides it; derivation: the
+# product decides it, and an environment that changes it is drift.
+[tool.splent.config_schema]
+HUBFILE_TASKS_MODE = { type = "enum", choices = ["", "thread", "rq", "sync"], bind = "deploy", help = "How the processing of the domain features runs. Empty is thread." }
+HUBFILE_STORAGE_ROOT = { type = "str", bind = "deploy", help = "Where the files are kept. Empty is the hubfile folder of PROTECTED_UPLOADS_DIR." }
+HUBFILE_STORAGE_BACKEND = { type = "enum", choices = ["local"], bind = "deploy", help = "The store that holds the files." }
+HUBFILE_UPLOAD_EXPIRY_HOURS = { type = "int", min = 1, bind = "deploy", help = "Hours an upload under way, and any other temporary, lasts before it is swept." }
+HUBFILE_FILE_EXTENSIONS = { type = "list", pattern = "\\*|\\.?[A-Za-z0-9][A-Za-z0-9._-]*", bind = "derivation", help = "Extensions of the generic file type, [\"*\"] for any file. Empty takes none." }
+HUBFILE_FILE_MAX_SIZE = { type = "size", bind = "derivation", help = "Largest file of the generic type, as 20M, 1G or a number of bytes. 0 means no limit." }
+HUBFILE_ZIP_MAX_SIZE = { type = "size", bind = "derivation", help = "Largest ZIP an upload takes, before it unpacks. 0 means no limit." }
+HUBFILE_MAX_UNZIPPED_BYTES = { type = "int", min = 1, bind = "derivation", help = "Most bytes the ZIPs of one upload may unpack to." }
+HUBFILE_MAX_FILES = { type = "int", min = 1, bind = "derivation", help = "Most files the ZIPs of one upload may hold." }
+HUBFILE_MAX_ZIP_RATIO = { type = "int", min = 1, bind = "derivation", help = "Most a file of more than 1 MiB may grow from its compressed size." }

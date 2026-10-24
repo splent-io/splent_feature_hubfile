@@ -1,14 +1,11 @@
 import logging
-import os
 from datetime import datetime
 
 import pytz
 from flask import url_for
 from sqlalchemy import event
-from sqlalchemy.orm import joinedload, object_session
+from sqlalchemy.orm import object_session
 from splent_framework.db import db
-
-from splent_io.splent_feature_hubfile.signals import hubfile_created
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +28,22 @@ class Hubfile(db.Model):
     )
     checksum = db.Column(db.String(120), nullable=False)
     size = db.Column(db.Integer, nullable=False)
+    # Where the content is in the storage (storage.py), a key that names
+    # neither the owner nor the file. None for a file still in the layout of
+    # hubfile 0.4, read from there until storage-migrate moves it.
+    storage_key = db.Column(db.String(255))
+    # What storage-migrate found when it moved the file: ok, missing (no file
+    # where the row said), mismatch (its size or checksum is not the row's) or
+    # unverified (a checksum of no known algorithm, as the seeds'). ok for a
+    # file stored since.
+    storage_status = db.Column(db.String(16))
+    # The algorithm of ``checksum``: sha256, or md5 for the rows uvlhub wrote
+    # before 2.0 (DM-16). content_sha256 is the sha256 of the content
+    # whatever ``checksum`` is, computed when the content is stored.
+    checksum_algo = db.Column(db.String(16))
+    content_sha256 = db.Column(db.String(64))
+    # The kind of file it is (artifacts.py): uvl, or file for any file.
+    artifact_type = db.Column(db.String(32))
     # A hubfile belongs to its dataset (the container) directly.
     dataset_id = db.Column(
         db.Integer, db.ForeignKey("datasets.id"), nullable=False, index=True
@@ -81,15 +94,12 @@ class Hubfile(db.Model):
         )
 
     def get_full_path(self) -> str:
-        from splent_io.splent_feature_hubfile.storage import dataset_dir
+        """Where the content is on this machine's disk, from the storage.
+        Readers ask the storage instead (StorageService.open, local_file,
+        send), which a remote store answers as well."""
+        from splent_io.splent_feature_hubfile.storage import StorageService
 
-        segments = tuple(self.directory_path.split("/")) if self.directory_path else ()
-        return os.path.join(
-            dataset_dir(self.dataset.user_id, self.dataset_id),
-            "uvl",
-            *segments,
-            self.name,
-        )
+        return StorageService().local_path(self)
 
     def public_raw_url(self) -> str:
         """Build the public, percent-encoded raw URL for this file (https outside
@@ -150,18 +160,104 @@ class HubfileDownloadRecord(db.Model):
         return f"<HubfileDownloadRecord id={self.id} file_id={self.file_id} date={self.download_date}>"
 
 
-@event.listens_for(Hubfile, "after_insert")
-def hubfile_after_insert_listener(mapper, connection, target):
-    session = object_session(target)
+class UploadSession(db.Model):
+    """An upload under way: the files staged for a dataset that does not
+    exist yet (HF-4). Its id is the upload_id the upload zone and the form
+    carry, so two uploads of one account, in two tabs, keep apart, and the
+    dataset takes only the files its form names.
 
-    hubfile_with_dataset = (
-        session.query(Hubfile)
-        .options(joinedload(Hubfile.dataset))
-        .filter(Hubfile.id == target.id)
-        .first()
+    It lasts HUBFILE_UPLOAD_EXPIRY_HOURS after its last file came, and is
+    swept after that (uploads.py).
+    """
+
+    __tablename__ = "upload_session"
+
+    id = db.Column(db.String(32), primary_key=True)
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "user.id", ondelete="CASCADE", name="fk_upload_session_user_id_user"
+        ),
+        nullable=False,
+        index=True,
     )
-    path = hubfile_with_dataset.get_full_path()
+    created_at = db.Column(
+        db.DateTime, nullable=False, default=lambda: datetime.now(pytz.utc)
+    )
+    expires_at = db.Column(db.DateTime, nullable=False, index=True)
 
-    # Announce the creation; domain features (flamapy, factlabel) subscribe and
-    # enqueue their own processing. The hub stays unaware of the UVL domain.
-    hubfile_created.send(target, hubfile_id=target.id, path=path)
+    files = db.relationship(
+        "StagedFile",
+        backref="upload",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="StagedFile.id",
+    )
+
+    def __repr__(self):
+        return f"<UploadSession id={self.id} user_id={self.user_id}>"
+
+
+class StagedFile(db.Model):
+    """A file of an upload under way, already checked as its type asks, and
+    stored under the upload's key until a dataset takes it.
+
+    ``part`` is the file the zone sent it in: one for a file on its own, the
+    same one for every file of a ZIP. The form names the parts it keeps.
+    """
+
+    __tablename__ = "staged_file"
+
+    id = db.Column(db.Integer, primary_key=True)
+    upload_id = db.Column(
+        db.String(32),
+        db.ForeignKey(
+            "upload_session.id",
+            ondelete="CASCADE",
+            name="fk_staged_file_upload_id_upload_session",
+        ),
+        nullable=False,
+        index=True,
+    )
+    part = db.Column(db.String(64), nullable=False)
+    # As Hubfile has them, so the dataset takes them as they are.
+    name = db.Column(db.String(120), nullable=False)
+    directory_path = db.Column(
+        db.String(255), nullable=False, default="", server_default=""
+    )
+    size = db.Column(db.Integer, nullable=False)
+    checksum = db.Column(db.String(64), nullable=False)
+    artifact_type = db.Column(db.String(32), nullable=False)
+    storage_key = db.Column(db.String(255))
+    created_at = db.Column(
+        db.DateTime, nullable=False, default=lambda: datetime.now(pytz.utc)
+    )
+
+    @property
+    def relative_path(self) -> str:
+        return (
+            f"{self.directory_path}/{self.name}" if self.directory_path else self.name
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "name": self.name,
+            "relative_path": self.relative_path,
+            "size": self.size,
+            "type": self.artifact_type,
+        }
+
+    def __repr__(self):
+        return (
+            f"<StagedFile id={self.id} upload_id={self.upload_id} {self.relative_path}>"
+        )
+
+
+@event.listens_for(Hubfile, "after_delete")
+def _trash_the_content(mapper, connection, target):
+    """However a file goes (its dataset deleted, purged, a draft of an
+    account that goes), its content and what is derived from it go to the
+    trash once the deletion commits."""
+    from splent_io.splent_feature_hubfile.storage import StorageService
+
+    StorageService().discard_file(target, object_session(target))

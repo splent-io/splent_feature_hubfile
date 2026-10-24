@@ -1,8 +1,9 @@
-// The import from GitHub of the upload zone. A path that ends in .uvl is one
-// file, downloaded at once; any other path is a folder, whose .uvl files are
-// listed to pick from first. Each file lands in the user's temporary folder
-// through this feature's routes, and addStagedFile() puts it in the zone's
-// list. Everything that comes back (file names of a repository, the
+// The import from GitHub of the upload zone. A path to a file the hub takes
+// (takes(name), from the zone's limits) is one file, downloaded at once; any
+// other path is a folder, whose files the hub takes are listed to pick from
+// first. Each file is staged in the zone's upload (uploadId) as a part of its
+// own, checked as a dropped file is, and addStagedFile() puts it in the
+// zone's list. Everything that comes back (file names of a repository, the
 // server's messages) goes in as text.
 
 const STATUS_TONES = {
@@ -12,7 +13,7 @@ const STATUS_TONES = {
     error: "text-danger",
 };
 
-export function initializeGithubUpload(root, { addStagedFile, csrfToken }) {
+export function initializeGithubUpload(root, { addStagedFile, csrfToken, uploadId, newPart, takes }) {
     if (!root) return;
 
     const repoInput = root.querySelector("#github_repo_url");
@@ -83,14 +84,17 @@ export function initializeGithubUpload(root, { addStagedFile, csrfToken }) {
     // One file, by its path in the repository.
     async function downloadFile(repoUrl, branch, filePath) {
         const { response, data } = await post(root.dataset.fileUrl, {
+            upload_id: uploadId,
+            uuid: newPart(),
             github_url: repoUrl,
             branch,
             file_path: filePath,
         });
         if (!data) throw new Error(`Server error: Invalid response (Status ${response.status})`);
         if (!response.ok) throw new Error(data.message || "Failed to download file");
-        if (!data.filename) throw new Error("Server error: No filename in response");
-        addStagedFile(data.filename, filePath.split("/").pop());
+        if (!data.part) throw new Error("Server error: No file in response");
+        const size = (data.files || []).reduce((total, file) => total + (file.size || 0), 0);
+        addStagedFile({ name: filePath.split("/").pop(), part: data.part, size });
     }
 
     async function importSingleFile(repoUrl, branch, filePath) {
@@ -139,11 +143,11 @@ export function initializeGithubUpload(root, { addStagedFile, csrfToken }) {
             });
             if (!data) throw new Error(`Server error: Invalid response (Status ${response.status})`);
             if (!response.ok) throw new Error(data.message || "Failed to list files");
-            if (!data.files || data.files.length === 0) throw new Error("No .uvl files found in this folder");
+            if (!data.files || data.files.length === 0) throw new Error("No files this hub takes in this folder");
 
             listing = { repoUrl, branch, folderPath };
             showFileList(data.files);
-            showStatus(`Found ${data.files.length} .uvl file(s). Select which ones to download.`, "info");
+            showStatus(`Found ${data.files.length} file(s). Select which ones to download.`, "info");
         } catch (error) {
             console.error("Error listing files:", error);
             showStatus(error.message, "error");
@@ -209,7 +213,7 @@ export function initializeGithubUpload(root, { addStagedFile, csrfToken }) {
             return;
         }
 
-        if (path.toLowerCase().endsWith(".uvl")) {
+        if (takes(path.split("/").pop())) {
             await importSingleFile(repoUrl, branch, path);
         } else {
             await listFolder(repoUrl, branch, path);

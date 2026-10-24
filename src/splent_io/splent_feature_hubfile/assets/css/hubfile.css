@@ -42,6 +42,11 @@
     background: var(--bs-gray-100, #f8f9fa);
 }
 
+/* A refused ZIP lists each of its files that failed, one per line. */
+.hubfile-upload-item [data-dz-errormessage] {
+    white-space: pre-line;
+}
+
 .hubfile-github-list {
     max-height: 300px;
     overflow-y: auto;

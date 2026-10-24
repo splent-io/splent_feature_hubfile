@@ -1,11 +1,10 @@
 import os
-import shutil
 
+from splent_framework.db import db
 from splent_framework.seeders.BaseSeeder import BaseSeeder
 
 from splent_io.splent_feature_dataset.models import DataSet, DSMetaData
-from splent_io.splent_feature_hubfile.models import Hubfile
-from splent_io.splent_feature_hubfile.storage import dataset_dir
+from splent_io.splent_feature_hubfile.services import HubfileService
 
 UVL_EXAMPLES = os.path.join(os.path.dirname(__file__), "uvl_examples")
 
@@ -14,7 +13,9 @@ class HubfileSeeder(BaseSeeder):
     """uvlhub's twelve sample UVL files, three per sample dataset.
 
     The datasets come from the dataset feature's seeder; featuremodel, when
-    installed, gives each file its feature model.
+    installed, gives each file its feature model. Each file is stored as an
+    upload stores one (HubfileService.store_file), under its key and with
+    its checksum: uvlhub seeded "checksum1" and the like.
     """
 
     def run(self):
@@ -27,23 +28,10 @@ class HubfileSeeder(BaseSeeder):
         if not datasets:
             raise Exception("Sample datasets not found. Please seed datasets first.")
 
-        hubfiles = []
+        service = HubfileService()
         for i in range(12):
             dataset = datasets[(i // 3) % len(datasets)]
-            file_name = f"file{i + 1}.uvl"
-
-            dest_folder = os.path.join(dataset_dir(dataset.user_id, dataset.id), "uvl")
-            os.makedirs(dest_folder, exist_ok=True)
-            dest_path = os.path.join(dest_folder, file_name)
-            shutil.copy(os.path.join(UVL_EXAMPLES, file_name), dest_path)
-
-            hubfiles.append(
-                Hubfile(
-                    name=file_name,
-                    checksum=f"checksum{i + 1}",
-                    size=os.path.getsize(dest_path),
-                    dataset_id=dataset.id,
-                )
+            service.store_file(
+                dataset.id, os.path.join(UVL_EXAMPLES, f"file{i + 1}.uvl")
             )
-
-        self.seed(hubfiles)
+        db.session.commit()

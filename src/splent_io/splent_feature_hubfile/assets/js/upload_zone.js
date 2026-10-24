@@ -4,18 +4,23 @@ import { FeatureModel } from "uvl-parser";
 import { initializeGithubUpload } from "./github_upload.js";
 
 // The upload zone of dataset's upload form (templates/hooks/upload_zone.html):
-// a Dropzone that stages each file in the user's temporary folder as soon as
-// it is dropped, and the provider of dataset's upload contract, which tells
-// the form's steps what the zone holds. dataset defines the contract
-// (window.SPLENT.dataset.uploads, assets/js/upload_contract.js there) and this
-// feature implements it, so hubfile requires dataset and never the reverse.
+// a Dropzone that stages each file in the zone's upload (data-upload-id) as
+// soon as it is dropped, and the provider of dataset's upload contract, which
+// tells the form's steps what the zone holds and which files the form sends
+// (manifest()). dataset defines the contract (window.SPLENT.dataset.uploads,
+// assets/js/upload_contract.js there) and this feature implements it, so
+// hubfile requires dataset and never the reverse.
+//
+// The server checks every file and refuses what the hub does not take, with
+// the reason, which the file shows. The zone checks the same limits first
+// (data-limits, the server's own), so a file that is too big is not sent.
 
 // No element is made a dropzone by its class: this script makes the one zone.
 Dropzone.autoDiscover = false;
 
 const FILES_PER_PAGE = 5;
-const MAX_ZIP_BYTES = 100 * 1000 * 1000; // 100 MB decimal
-const MAX_UVL_FILES = 20;
+// More loose files than this go in a ZIP.
+const MAX_LOOSE_FILES = 20;
 
 // Dropzone's states, as the text the contract names.
 const CONTRACT_STATUS = {
@@ -81,11 +86,43 @@ function errorText(message) {
     return "Upload failed";
 }
 
+// 10 MB, 512 KB or 100 bytes, as the server writes a size.
+function sizeText(bytes) {
+    const units = [["GB", 1024 ** 3], ["MB", 1024 ** 2], ["KB", 1024]];
+    for (const [unit, factor] of units) {
+        if (bytes >= factor) return `${(bytes / factor).toFixed(1).replace(/\.0$/, "")} ${unit}`;
+    }
+    return `${bytes} bytes`;
+}
+
+// What the zone takes, from the limits the page carries: the type of a file
+// by its name, and whether it is a ZIP.
+function readLimits(zone) {
+    let limits = { types: [], archive: { extensions: [".zip"], max_bytes: null } };
+    try {
+        limits = JSON.parse(zone.dataset.limits || "null") || limits;
+    } catch (error) {
+        console.error("The limits of the upload could not be read:", error);
+    }
+    const lower = (name) => String(name || "").toLowerCase();
+    const isArchive = (name) => limits.archive.extensions.some((extension) => lower(name).endsWith(extension));
+    const typeFor = (name) => limits.types.find(
+        (type) => type.extensions.includes("*") || type.extensions.some((extension) => lower(name).endsWith(extension)),
+    ) || null;
+    const accepted = limits.types.some((type) => type.extensions.includes("*"))
+        ? null
+        : [...limits.types.flatMap((type) => type.extensions), ...limits.archive.extensions].join(",");
+    const largest = Math.max(0, ...limits.types.map((type) => type.max_bytes || 0), limits.archive.max_bytes || 0);
+    return { limits, isArchive, typeFor, accepted, largest };
+}
+
 export function initializeUploadZone() {
     const zone = document.querySelector("[data-hubfile-upload]");
     if (!zone) return;
 
     const csrfToken = zone.dataset.csrfToken;
+    const uploadId = zone.dataset.uploadId;
+    const { limits, isArchive, typeFor, accepted, largest } = readLimits(zone);
     const jsonHeaders = { "Content-Type": "application/json", "X-CSRFToken": csrfToken };
     const previews = zone.querySelector("[data-hubfile-previews]");
     const pages = zone.querySelector("[data-hubfile-pages]");
@@ -94,24 +131,46 @@ export function initializeUploadZone() {
     let clearing = false;
     let currentPage = 1;
 
-    const dropzone = new Dropzone(zone.querySelector("[data-hubfile-drop]"), {
+    const drop = zone.querySelector("[data-hubfile-drop]");
+    const select = zone.querySelector("[data-hubfile-select]");
+    if (!select) return; // the hub takes no files: the zone says so
+
+    const dropzone = new Dropzone(drop, {
         url: zone.dataset.uploadUrl,
         headers: { "X-CSRFToken": csrfToken },
         autoProcessQueue: true,
-        acceptedFiles: ".uvl,.zip",
+        acceptedFiles: accepted,
+        // In MiB, as Dropzone counts it; each type's own limit is checked
+        // in accept below.
+        maxFilesize: largest ? largest / (1024 * 1024) : null,
+        dictFileTooBig: "The file is larger than an upload takes.",
+        dictInvalidFileType: "This hub does not take files of this kind.",
         parallelUploads: 20,
         previewTemplate: previewTemplate(),
         previewsContainer: previews,
-        clickable: zone.querySelector("[data-hubfile-select]"),
+        clickable: select,
         accept: function (file, done) {
-            if (file.name.toLowerCase().endsWith(".zip") && file.size > MAX_ZIP_BYTES) {
-                const sizeMB = (file.size / 1000000).toFixed(1);
-                done(`ZIP file too big (${sizeMB} MB). Max size is 100 MB.`);
+            if (isArchive(file.name)) {
+                const limit = limits.archive.max_bytes;
+                if (limit && file.size > limit) {
+                    done(`${file.name} is ${sizeText(file.size)}, more than the ${sizeText(limit)} a ZIP may have.`);
+                    return;
+                }
+                done();
                 return;
             }
-            const uvlFiles = this.files.filter((f) => f.name?.toLowerCase().endsWith(".uvl"));
-            if (uvlFiles.length > MAX_UVL_FILES) {
-                done(`You tried to upload more than ${MAX_UVL_FILES} .uvl files. Please use a ZIP instead.`);
+            const type = typeFor(file.name);
+            if (!type) {
+                done(`${file.name} is not a file this hub takes.`);
+                return;
+            }
+            if (type.max_bytes && file.size > type.max_bytes) {
+                done(`${file.name} is ${sizeText(file.size)}, more than the ${sizeText(type.max_bytes)} a ${type.label} may have.`);
+                return;
+            }
+            const loose = this.files.filter((f) => !isArchive(f.name));
+            if (loose.length > MAX_LOOSE_FILES) {
+                done(`You tried to upload more than ${MAX_LOOSE_FILES} files. Please use a ZIP instead.`);
             } else {
                 done();
             }
@@ -127,6 +186,12 @@ export function initializeUploadZone() {
             message: file.status === Dropzone.ERROR ? file.errorMessage || "Upload failed" : "",
         })),
         hasErrors: () => dropzone.files.some((file) => file.status === Dropzone.ERROR || file.status === Dropzone.CANCELED),
+        // What the form sends: the upload and the parts the dataset takes,
+        // the files staged on the server, in the order of the list.
+        manifest: () => ({
+            upload_id: uploadId,
+            parts: dropzone.files.filter((file) => file.status === Dropzone.SUCCESS && file.part).map((file) => file.part),
+        }),
     };
 
     function changed() {
@@ -185,25 +250,24 @@ export function initializeUploadZone() {
 
     // ── Files staged without Dropzone (an import, GitHub) ────────────────
 
-    // Adds a file that is already in the temporary folder, under the name
-    // the server gave it, as if Dropzone had uploaded it.
-    function addStagedFile({ name, serverFilename, size = 0, uuid = null, label = null }) {
+    // Adds a file that is already staged in the upload, as the part the
+    // server knows it by, as if Dropzone had uploaded it.
+    function addStagedFile({ name, part, size = 0, label = null }) {
         const file = {
             name,
             size,
             accepted: true,
             status: Dropzone.SUCCESS,
             uploadedToServer: true,
-            serverFilename,
             staged: true,
-            upload: { uuid: uuid || newUuid() },
+            upload: { uuid: part },
         };
         dropzone.files.push(file);
         dropzone.emit("addedfile", file);
         // Dropzone writes "0 b" for a size it was not told.
         if (!size) file.previewElement?.querySelector("[data-dz-size]")?.replaceChildren();
         if (label) badge(file, label, "info");
-        dropzone.emit("success", file, { filename: serverFilename });
+        dropzone.emit("success", file, { part });
         dropzone.emit("complete", file);
     }
 
@@ -239,16 +303,22 @@ export function initializeUploadZone() {
         }
     });
 
-    // Attach uuid on upload
+    // The upload and the part each file goes in.
     dropzone.on("sending", function (file, xhr, formData) {
+        formData.append("upload_id", uploadId);
         formData.append("uuid", file.upload.uuid);
     });
 
     dropzone.on("success", function (file, response) {
-        // The backend answers { filename: "..." }, the name in the folder.
-        file.serverFilename = response && response.filename;
+        // The backend answers { part, files }: the part it staged the file
+        // as, and what it staged of it (the files of a ZIP).
+        file.part = (response && response.part) || file.upload.uuid;
         file.uploadedToServer = true;
         file.previewElement?.querySelector(".hubfile-upload-progress")?.classList.add("d-none");
+        const staged = (response && response.files) || [];
+        if (isArchive(file.name) && staged.length) {
+            badge(file, `${staged.length} file${staged.length > 1 ? "s" : ""}`, "secondary");
+        }
     });
 
     dropzone.on("error", function (file, message) {
@@ -270,7 +340,7 @@ export function initializeUploadZone() {
         fetch(zone.dataset.deleteUrl, {
             method: "POST",
             headers: jsonHeaders,
-            body: JSON.stringify({ filename: file.serverFilename, uuid: file.upload.uuid }),
+            body: JSON.stringify({ upload_id: uploadId, part: file.part }),
         })
             .then((response) => {
                 if (!response.ok) throw new Error("Error deleting file from server");
@@ -278,10 +348,10 @@ export function initializeUploadZone() {
             .catch((error) => console.error("Error deleting the file:", error));
     });
 
-    // "Clear all": empties the temporary folder at once.
+    // "Clear all": empties the upload at once.
     clearButton.addEventListener("click", function (event) {
         event.preventDefault();
-        fetch(zone.dataset.clearUrl, { method: "POST", headers: { "X-CSRFToken": csrfToken } })
+        fetch(zone.dataset.clearUrl, { method: "POST", headers: jsonHeaders, body: JSON.stringify({ upload_id: uploadId }) })
             .catch((error) => console.error("Error cleaning backend:", error));
         clearing = true;
         dropzone.removeAllFiles(true);
@@ -299,15 +369,17 @@ export function initializeUploadZone() {
     }
     preloaded.forEach((info) => addStagedFile({
         name: info.name,
-        serverFilename: info.serverFilename,
+        part: info.part,
         size: info.size || 0,
-        uuid: info.uuid,
         label: "Imported",
     }));
 
     initializeGithubUpload(zone.querySelector("[data-hubfile-github]"), {
         csrfToken,
-        addStagedFile: (serverFilename, name) => addStagedFile({ name, serverFilename }),
+        uploadId,
+        newPart: newUuid,
+        takes: (name) => Boolean(typeFor(name)),
+        addStagedFile,
     });
 
     refreshList();

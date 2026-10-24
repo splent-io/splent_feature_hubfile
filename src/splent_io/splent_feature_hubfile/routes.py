@@ -1,4 +1,3 @@
-import os
 import uuid as uuid_module
 from io import BytesIO
 from pathlib import Path
@@ -17,18 +16,21 @@ from flask import (
     url_for,
 )
 from flask_login import current_user
+from splent_framework.db import db
 from splent_framework.hooks.template_hooks import get_template_hooks
 from splent_framework.services.service_locator import service_proxy
 
 from splent_io.splent_feature_auth.decorators import login_required
-from splent_io.splent_feature_dataset.uvl import is_uvl
-from splent_io.splent_feature_hubfile import hubfile_bp
+from splent_io.splent_feature_hubfile import artifacts, hubfile_bp
+from splent_io.splent_feature_hubfile.storage import StorageService
+from splent_io.splent_feature_hubfile.uploads import UploadError
 
 hubfile_view_record_service = service_proxy("HubfileViewRecordService")
 hubfile_download_record_service = service_proxy("HubfileDownloadRecordService")
 
 doi_mapping_service = service_proxy("DOIMappingService")
 hubfile_service = service_proxy("HubfileService")
+upload_service = service_proxy("UploadSessionService")
 dataset_service = service_proxy("DataSetService")
 # Who may read a dataset, and so its files: dataset's one rule (DS-2).
 dataset_access = service_proxy("DatasetAccessPolicy")
@@ -50,97 +52,102 @@ def _render_dataset_with_file(dataset, selected_file):
     )
 
 
-def _is_plain_name(name):
-    """True for a single file name: no folders, no '.' or '..', nothing hidden in it."""
-    return (
-        bool(name)
-        and name not in (".", "..")
-        and not any(c in name for c in ("/", "\\", "\0"))
-    )
+# ── Uploads under way (uploads.py) ───────────────────────────────────────────
+#
+# The zone stages each file in its upload, the upload_id it was drawn with,
+# as it is dropped: checked, unpacked if it is a ZIP, and refused with the
+# reason if the hub does not take it. The form then names the parts it keeps.
 
 
-def _staging_path(temp_folder, *parts):
-    """Path inside the user's temp folder for a name built from ``parts``, or None.
-
-    Every part comes from the client, so each one must be a plain file name, and
-    the resolved path must still be a direct child of the temp folder.
-    """
-    if not all(_is_plain_name(part) for part in parts):
-        return None
-    name = "_".join(parts)
-    root = os.path.realpath(temp_folder)
-    path = os.path.realpath(os.path.join(root, name))
-    if os.path.dirname(path) != root:
-        return None
-    return path
+def _refused(error: UploadError):
+    db.session.rollback()
+    return jsonify({"message": str(error)}), error.status
 
 
-@hubfile_bp.route("/hubfile/upload", methods=["POST"])
-@login_required
-def upload_file():
-    current_app.logger.info("Entering /hubfile/upload")
-
-    file = request.files.get("file")
-    uuid = request.form.get("uuid")  # Retrieve the UUID sent from the frontend
-    temp_folder = current_user.temp_folder()
-
-    current_app.logger.info(
-        f"temp_folder={temp_folder}, uuid={uuid}, file={file.filename if file else None}"
-    )
-
-    if not file:
-        current_app.logger.warning("No file uploaded")
-        return jsonify({"message": "No file uploaded"}), 400
-
-    if not uuid:
-        current_app.logger.warning("UUID is missing")
-        return jsonify({"message": "UUID is missing"}), 400
-
-    # Create temporary folder
-    try:
-        os.makedirs(temp_folder, exist_ok=True)
-        current_app.logger.info(f"Temporary folder ready: {temp_folder}")
-    except Exception as e:
-        current_app.logger.exception("Error creating temporary folder")
-        return jsonify({"message": f"Error creating temp folder: {str(e)}"}), 500
-
-    # Unique name and path
-    temp_file_path = _staging_path(temp_folder, uuid, file.filename)
-    if temp_file_path is None:
-        current_app.logger.warning("Rejected upload with an invalid file name")
-        return jsonify({"message": "Invalid file name"}), 400
-    unique_filename = os.path.basename(temp_file_path)
-    current_app.logger.info(
-        f"unique_filename={unique_filename}, temp_file_path={temp_file_path}"
-    )
-
-    # Save file temporarily
-    try:
-        file.save(temp_file_path)
-        current_app.logger.info(f"File saved at {temp_file_path}")
-    except Exception as e:
-        current_app.logger.exception("Error saving file")
-        return jsonify({"message": f"Error saving file: {str(e)}"}), 500
-
-    ext = file.filename.lower().split(".")[-1]
-    current_app.logger.info(f"Detected extension: {ext}")
-
-    current_app.logger.info(f"File {unique_filename} accepted with extension {ext}")
+def _staged_answer(upload, part, staged, message):
     return (
         jsonify(
             {
-                "message": f"{ext.upper()} uploaded successfully",
-                "filename": unique_filename,
+                "message": message,
+                "upload_id": upload.id,
+                "part": part,
+                # The zone's earlier name for the part.
+                "filename": part,
+                "files": [file.to_dict() for file in staged],
             }
         ),
         200,
     )
 
 
+@hubfile_bp.route("/hubfile/upload", methods=["POST"])
+@login_required
+def upload_file():
+    """Stage one file in the upload ``upload_id`` as the part ``uuid``."""
+    file = request.files.get("file")
+    part = request.form.get("uuid")
+
+    if not file:
+        return jsonify({"message": "No file uploaded"}), 400
+    if not part:
+        return jsonify({"message": "UUID is missing"}), 400
+
+    try:
+        upload = upload_service.open(current_user, request.form.get("upload_id"))
+        staged = upload_service.stage_stream(upload, part, file)
+        db.session.commit()
+    except UploadError as error:
+        return _refused(error)
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("The upload of a file failed")
+        return jsonify({"message": "The file could not be stored."}), 500
+
+    count = len(staged)
+    message = (
+        f"{count} files staged from {file.filename}"
+        if artifacts.is_archive(file.filename or "")
+        else f"{file.filename} uploaded successfully"
+    )
+    return _staged_answer(upload, part, staged, message)
+
+
+def upload_request_limit():
+    """The most bytes an upload request may carry: the largest file a type
+    takes, or a ZIP, and the room the form needs around it (artifacts.py).
+    None keeps the app's MAX_CONTENT_LENGTH."""
+    return artifacts.upload_limits()["request_max_bytes"]
+
+
+def too_large_answer():
+    """The 413 of an upload, naming the largest file it takes."""
+    limits = artifacts.upload_limits()
+    sizes = [kind["max_bytes"] for kind in limits["types"]]
+    sizes.append(limits["archive"]["max_bytes"])
+    largest = max((size for size in sizes if size), default=None)
+    text = f"the {artifacts.size_text(largest)} " if largest else ""
+    return (
+        jsonify(
+            {
+                "message": f"The file is larger than {text}an upload takes.",
+                "code": "file_too_large",
+            }
+        ),
+        413,
+    )
+
+
+@hubfile_bp.errorhandler(413)
+def too_large(error):
+    """A request over the cap of the upload (or the app's), as the JSON the
+    zone shows on the file instead of a page."""
+    return too_large_answer()
+
+
 @hubfile_bp.route("/hubfile/upload-github", methods=["POST"])
 @login_required
 def upload_from_github():
-    """Download a UVL file from GitHub and save it to temp folder"""
+    """Download a file from GitHub and stage it in the upload ``upload_id``"""
     current_app.logger.info("Entering /hubfile/upload-github")
 
     try:
@@ -168,6 +175,12 @@ def upload_from_github():
             return jsonify(
                 {"message": "Invalid GitHub URL. Must be from github.com"}
             ), 400
+
+        # A file the hub does not take is refused before it is downloaded.
+        filename = file_path.split("/")[-1]
+        if artifacts.type_for(filename) is None:
+            current_app.logger.warning(f"Not a file the hub takes: {filename}")
+            return jsonify({"message": f"{filename} is not a file this hub takes"}), 400
 
         # Limpiar URL (remover .git, https://, github.com/, etc)
         github_url = github_url.rstrip("/").replace(".git", "")
@@ -209,61 +222,25 @@ def upload_from_github():
             current_app.logger.exception(f"Error downloading from GitHub: {e}")
             return jsonify({"message": f"Error downloading from GitHub: {str(e)}"}), 500
 
-        # Validar que sea archivo .uvl
-        filename = file_path.split("/")[-1]
-        if not is_uvl(filename):
-            current_app.logger.warning(f"Invalid file extension: {filename}")
-            return jsonify({"message": "File must be a .uvl file"}), 400
-
-        # Validar tamaño (100 MB)
-        max_size = 100 * 1024 * 1024
-        if len(response.content) > max_size:
-            current_app.logger.warning(f"File too large: {len(response.content)} bytes")
-            return jsonify({"message": "File too large. Maximum size is 100 MB"}), 413
-
-        # Obtener temp folder del usuario
-        temp_folder = current_user.temp_folder()
-
-        # Crear carpeta temporal
+        # Staged as a dropped file is: checked as its type asks, within the
+        # size its type takes.
+        part = data.get("uuid") or uuid_module.uuid4().hex
         try:
-            os.makedirs(temp_folder, exist_ok=True)
-            current_app.logger.info(f"Temporary folder ready: {temp_folder}")
-        except Exception as e:
-            current_app.logger.exception("Error creating temporary folder")
-            return jsonify({"message": f"Error creating temp folder: {str(e)}"}), 500
+            upload = upload_service.open(current_user, data.get("upload_id"))
+            staged = upload_service.stage_bytes(
+                upload, part, filename, response.content
+            )
+            db.session.commit()
+        except UploadError as error:
+            return _refused(error)
 
-        # Generar nombre único
-        unique_id = str(uuid_module.uuid4())
-        temp_file_path = _staging_path(temp_folder, unique_id, filename)
-        if temp_file_path is None:
-            return jsonify({"message": "Invalid file name"}), 400
-        unique_filename = os.path.basename(temp_file_path)
-        current_app.logger.info(
-            f"unique_filename={unique_filename}, temp_file_path={temp_file_path}"
-        )
-
-        # Guardar archivo
-        try:
-            with open(temp_file_path, "wb") as f:
-                f.write(response.content)
-            current_app.logger.info(f"File saved at {temp_file_path}")
-        except Exception as e:
-            current_app.logger.exception("Error saving file")
-            return jsonify({"message": f"Error saving file: {str(e)}"}), 500
-
-        # Retornar éxito
-        current_app.logger.info(f"File {unique_filename} accepted from GitHub")
-        return (
-            jsonify(
-                {
-                    "message": "UVL uploaded successfully from GitHub",
-                    "filename": unique_filename,
-                }
-            ),
-            200,
+        current_app.logger.info(f"File {filename} staged from GitHub")
+        return _staged_answer(
+            upload, part, staged, f"{filename} uploaded successfully from GitHub"
         )
 
     except Exception as e:
+        db.session.rollback()
         current_app.logger.exception(f"Unexpected error in upload_from_github: {e}")
         return jsonify({"message": f"Unexpected error: {str(e)}"}), 500
 
@@ -271,7 +248,7 @@ def upload_from_github():
 @hubfile_bp.route("/hubfile/list-github-files", methods=["POST"])
 @login_required
 def list_github_files():
-    """List all .uvl files in a GitHub folder"""
+    """List the files of a GitHub folder the hub takes"""
     current_app.logger.info("Entering /hubfile/list-github-files")
 
     try:
@@ -340,19 +317,19 @@ def list_github_files():
         if not isinstance(contents, list):
             return jsonify({"message": "Path is not a folder"}), 400
 
-        # Filtrar solo archivos .uvl
-        uvl_files = [
+        # Only the files of the types the hub takes (artifacts.py).
+        taken_files = [
             item["name"]
             for item in contents
-            if item["type"] == "file" and is_uvl(item["name"])
+            if item["type"] == "file" and artifacts.type_for(item["name"]) is not None
         ]
 
-        if not uvl_files:
-            return jsonify({"message": "No .uvl files found in this folder"}), 404
+        if not taken_files:
+            return jsonify({"message": "No files this hub takes in this folder"}), 404
 
-        current_app.logger.info(f"Found {len(uvl_files)} .uvl files")
+        current_app.logger.info(f"Found {len(taken_files)} files")
 
-        return jsonify({"files": uvl_files}), 200
+        return jsonify({"files": taken_files}), 200
 
     except Exception as e:
         current_app.logger.exception(f"Unexpected error in list_github_files: {e}")
@@ -362,39 +339,35 @@ def list_github_files():
 @hubfile_bp.route("/hubfile/delete", methods=["POST"])
 @login_required
 def delete():
-    data = request.get_json()
-    filename = data.get("filename")
-    temp_folder = current_user.temp_folder()
+    """Take the part ``part`` (the zone's file) out of the upload ``upload_id``."""
+    data = request.get_json(silent=True) or {}
+    part = data.get("part") or data.get("filename")
 
-    if not filename:
+    if not part:
         return jsonify({"message": "Filename is missing"}), 400
 
-    file_path = _staging_path(temp_folder, filename)
-    if file_path is None:
-        return jsonify({"message": "Invalid file name"}), 400
-
-    if not os.path.exists(file_path):
-        return jsonify({"message": "File not found"}), 404
-
     try:
-        os.remove(file_path)
-        return jsonify({"message": "File deleted successfully"}), 200
-    except Exception as e:
-        return jsonify({"message": f"Error deleting file: {str(e)}"}), 500
+        upload = upload_service.owned(current_user, data.get("upload_id"))
+        removed = upload_service.remove_part(upload, part)
+        if not removed:
+            db.session.rollback()
+            return jsonify({"message": "File not found"}), 404
+        db.session.commit()
+    except UploadError as error:
+        return _refused(error)
+    return jsonify({"message": "File deleted successfully"}), 200
 
 
 @hubfile_bp.route("/hubfiles/download/<int:file_id>", methods=["GET"])
 def download_file(file_id):
     hubfile = hubfile_service.get_or_404(file_id)
     _abort_unless_readable(hubfile)
-
-    file_path = hubfile.get_full_path()
+    if not StorageService().exists(hubfile):
+        abort(404, description="File missing in storage")
 
     user_cookie = hubfile_download_record_service.create_cookie(hubfile=hubfile)
 
-    resp = make_response(
-        send_file(file_path, as_attachment=True, download_name=hubfile.name)
-    )
+    resp = make_response(StorageService().send(hubfile, as_attachment=True))
     resp.set_cookie("file_download_cookie", user_cookie)
 
     return resp
@@ -403,11 +376,18 @@ def download_file(file_id):
 @hubfile_bp.route("/hubfile/clear_temp", methods=["POST"])
 @login_required
 def clear_temp():
+    """Empty the upload ``upload_id``: "Clear all" in the zone."""
+    data = request.get_json(silent=True) or {}
     try:
-        hubfile_service.clear_temp()
-        return jsonify({"message": "Temp folder cleared"}), 200
+        upload = upload_service.owned(current_user, data.get("upload_id"))
+        upload_service.discard(upload)
+        db.session.commit()
+    except UploadError as error:
+        return _refused(error)
     except Exception as e:
-        return jsonify({"error": f"Error clearing temp folder: {str(e)}"}), 500
+        db.session.rollback()
+        return jsonify({"error": f"Error clearing the upload: {str(e)}"}), 500
+    return jsonify({"message": "Upload cleared"}), 200
 
 
 @hubfile_bp.route("/datasets/unsynchronized/<int:dataset_id>/files/<int:file_id>")
@@ -464,21 +444,18 @@ def raw_uvl(file_id, filename):
     selected_file = hubfile_service.get_or_404(file_id)
     _abort_unless_readable(selected_file)
 
-    file_path = selected_file.get_full_path()
-
     # Security: check that the name matches.
     if filename != selected_file.name:
         return jsonify({"error": "Filename mismatch"}), 400
+    if not StorageService().exists(selected_file):
+        abort(404, description="File missing in storage")
 
     # Let send_file add the charset once — passing "text/plain; charset=utf-8"
     # as mimetype makes Flask append another "; charset=utf-8", resulting in
     # a duplicated parameter that some CORS-capable fetchers (notably the
     # FactLabel web app) choke on.
-    return send_file(
-        file_path,
-        mimetype="text/plain",
-        as_attachment=False,
-        download_name=selected_file.name,
+    return StorageService().send(
+        selected_file, mimetype="text/plain", as_attachment=False
     )
 
 
@@ -499,10 +476,8 @@ def workbench_content(file_id):
     selected_file = hubfile_service.get_or_404(file_id)
     _abort_unless_readable(selected_file)
 
-    file_path = selected_file.get_full_path()
     try:
-        with open(file_path, "r") as f:
-            uvl = f.read()
+        uvl = StorageService().read_text(selected_file)
     except Exception as e:
         uvl = f"[Error reading file: {e}]"
 
@@ -540,11 +515,8 @@ def _generate_latex_content(file_id, include_document=False):
     """Helper function to generate LaTeX content from UVL file."""
     selected_file = hubfile_service.get_or_404(file_id)
 
-    file_path = selected_file.get_full_path()
-
     try:
-        with open(file_path, "r") as f:
-            uvl_content = f.read()
+        uvl_content = StorageService().read_text(selected_file)
     except Exception as e:
         current_app.logger.error(f"Error reading UVL file {file_id}: {e}")
         return None
@@ -646,16 +618,11 @@ def doi_file_raw(doi, filename):
     if not selected_file:
         abort(404, description="File not found in this DOI dataset")
 
-    file_path = selected_file.get_full_path()
-
-    if not os.path.exists(file_path):
+    if not StorageService().exists(selected_file):
         abort(404, description="File missing on disk")
 
     # send_file adds the charset itself (see raw_uvl); uvlhub passed it here
     # too and answered "charset=utf-8; charset=utf-8".
-    return send_file(
-        file_path,
-        mimetype="text/plain",
-        as_attachment=False,
-        download_name=selected_file.name,
+    return StorageService().send(
+        selected_file, mimetype="text/plain", as_attachment=False
     )

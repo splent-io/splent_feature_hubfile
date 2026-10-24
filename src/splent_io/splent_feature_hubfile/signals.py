@@ -1,14 +1,18 @@
 """Signals for splent_feature_hubfile.
 
-hubfile-created is sent right after a Hubfile row is inserted, as in uvlhub:
-the domain features (flamapy's conversions, factlabel's metrics) subscribe
-and do their processing, and the hub never imports them.
+hubfile-created is sent once a new file of a dataset is stored, its row
+written and its content at its key (HubfileService.store_file and
+store_staged), with ``hubfile_id`` and ``path``, where it can be read on this
+machine: the domain features (flamapy's conversions, factlabel's metrics)
+subscribe and do their processing, after the commit, and the hub never
+imports them.
 
 hubfile-viewed and hubfile-downloaded are sent once per new visitor (the
 cookie decides), for whoever counts them (statistics).
 
 hubfile listens to auth's user-deleting: the account's records of the files
-it viewed and downloaded let go of it (see forget_the_account below).
+it viewed and downloaded let go of it, and its uploads under way go (see
+forget_the_account below).
 """
 
 from splent_framework.signals.signal_utils import connect_signal, define_signal
@@ -29,13 +33,21 @@ def forget_the_account(sender, user, session, **kwargs):
     answered with AccountInUseError. The records let go of it through the
     session auth hands to user-deleting, in the same transaction as the
     account, so a refusal of anything else keeps them as they were. The files
-    themselves belong to datasets, which dataset takes care of.
+    themselves belong to datasets, which dataset takes care of. Its uploads
+    under way go, their files once the deletion commits.
     """
     from splent_io.splent_feature_hubfile.models import (
         HubfileDownloadRecord,
         HubfileViewRecord,
+        UploadSession,
     )
+    from splent_io.splent_feature_hubfile.storage import StorageService
 
     for model in (HubfileViewRecord, HubfileDownloadRecord):
         for record in session.query(model).filter_by(user_id=user.id):
             record.user_id = None
+
+    storage = StorageService()
+    for upload in session.query(UploadSession).filter_by(user_id=user.id):
+        storage.delete_after_commit(storage.upload_prefix(upload.id), session)
+        session.delete(upload)

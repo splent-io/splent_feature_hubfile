@@ -6,9 +6,10 @@ feature fills it:
 - dataset.view.meta: the file tree in the metadata column,
 - dataset.view.workbench: the model picker, the UVL panel and its exports,
 - dataset.view.scripts: CodeMirror and the workbench's own script,
-- dataset.form.upload(preloaded): the upload zone of the upload form, a
-  dropzone that stages the files here and an import from GitHub, with the
-  files dataset's import from a URL already staged,
+- dataset.form.upload(preloaded, upload_id): the upload zone of the upload
+  form, a dropzone that stages the files in the upload ``upload_id`` (a new
+  one when the form names none) and an import from GitHub, with the files
+  dataset's import from a URL already staged there,
 - dataset.form.scripts: this feature's bundle on the upload and edit form,
   ahead of dataset's own, which drives the zone and registers it as the
   provider of dataset's upload contract (window.SPLENT.dataset.uploads).
@@ -62,8 +63,21 @@ def workbench_scripts(dataset):
     return render_template("hooks/workbench_scripts.html", **_context(dataset))
 
 
-def upload_zone(preloaded):
-    return render_template("hooks/upload_zone.html", preloaded=preloaded or [])
+def upload_zone(preloaded, upload_id=None):
+    """The zone, drawn with the upload it stages in and what it takes: the
+    extensions and the largest file of each type and of a ZIP, which its
+    Dropzone settings and its help text come from (artifacts.py). Drawing
+    it writes nothing: the upload is made when its first file comes."""
+    from splent_io.splent_feature_hubfile.artifacts import size_text, upload_limits
+    from splent_io.splent_feature_hubfile.uploads import new_upload_id
+
+    return render_template(
+        "hooks/upload_zone.html",
+        preloaded=preloaded or [],
+        upload_id=upload_id or new_upload_id(),
+        limits=upload_limits(),
+        size_text=size_text,
+    )
 
 
 def form_scripts():

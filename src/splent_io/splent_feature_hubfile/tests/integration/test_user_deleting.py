@@ -73,3 +73,23 @@ def test_the_files_of_a_draft_go_with_the_account_and_their_records_too(
         assert db.session.get(Hubfile, file_id) is None
         assert HubfileViewRecord.query.filter_by(file_id=file_id).count() == 0
         assert HubfileDownloadRecord.query.filter_by(file_id=file_id).count() == 0
+
+
+def test_the_uploads_of_an_account_go_with_it(
+    test_client, make_user, store, takes_models
+):
+    from splent_io.splent_feature_hubfile.models import UploadSession
+    from splent_io.splent_feature_hubfile.uploads import UploadSessionService
+
+    with test_client.application.app_context():
+        user = make_user()
+        uploads = UploadSessionService()
+        upload = uploads.open(user)
+        uploads.stage_bytes(upload, "p1", "a.uvl", b"features\n    Root\n")
+        db.session.commit()
+        upload_id = upload.id
+
+        AuthenticationService().delete_account(user)
+
+        assert db.session.get(UploadSession, upload_id) is None
+    assert not (store / "uploads" / upload_id).exists()

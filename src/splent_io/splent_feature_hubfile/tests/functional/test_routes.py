@@ -344,37 +344,156 @@ def test_upload_requires_login_a_file_and_a_uuid(
     assert no_uuid.status_code == 400
 
 
-def test_upload_delete_and_clear_the_temp_folder(
-    test_client, make_user, login, storage
+def test_upload_delete_and_clear_an_upload(
+    test_client, make_user, login, store, takes_models
 ):
+    from splent_io.splent_feature_hubfile.uploads import new_upload_id
+
     with test_client.application.app_context():
-        user = make_user()
-        temp = user.temp_folder()
+        make_user()
     login()
+    upload_id = new_upload_id()
 
     uploaded = test_client.post(
         "/hubfile/upload",
-        data={"uuid": "abc", "file": (io.BytesIO(b"features\n    Root"), "m.uvl")},
+        data={
+            "upload_id": upload_id,
+            "uuid": "abc",
+            "file": (io.BytesIO(b"features\n    Root"), "m.uvl"),
+        },
         content_type="multipart/form-data",
     )
     assert uploaded.status_code == 200
-    assert uploaded.get_json()["filename"] == "abc_m.uvl"
-    assert os.path.isfile(os.path.join(temp, "abc_m.uvl"))
+    body = uploaded.get_json()
+    assert (body["upload_id"], body["part"]) == (upload_id, "abc")
+    assert body["files"] == [
+        {"name": "m.uvl", "relative_path": "m.uvl", "size": 17, "type": "model"}
+    ]
+    assert len(os.listdir(store / "uploads" / upload_id)) == 1
 
     assert test_client.post("/hubfile/delete", json={}).status_code == 400
     assert (
-        test_client.post("/hubfile/delete", json={"filename": "nope"}).status_code
+        test_client.post(
+            "/hubfile/delete", json={"upload_id": upload_id, "part": "nope"}
+        ).status_code
         == 404
     )
     assert (
-        test_client.post("/hubfile/delete", json={"filename": "abc_m.uvl"}).status_code
+        test_client.post(
+            "/hubfile/delete", json={"upload_id": upload_id, "part": "abc"}
+        ).status_code
         == 200
     )
-    assert not os.path.exists(os.path.join(temp, "abc_m.uvl"))
+    assert os.listdir(store / "uploads" / upload_id) == []
 
-    open(os.path.join(temp, "leftover.uvl"), "w").close()
-    assert test_client.post("/hubfile/clear_temp").status_code == 200
-    assert os.listdir(temp) == []
+    test_client.post(
+        "/hubfile/upload",
+        data={
+            "upload_id": upload_id,
+            "uuid": "def",
+            "file": (io.BytesIO(b"features\n    Root"), "n.uvl"),
+        },
+        content_type="multipart/form-data",
+    )
+    cleared = test_client.post("/hubfile/clear_temp", json={"upload_id": upload_id})
+    assert cleared.status_code == 200
+    assert not (store / "uploads" / upload_id).exists()
+
+
+def test_a_file_the_hub_does_not_take_comes_back_as_an_error_for_the_zone(
+    test_client, make_user, login, storage, takes_models
+):
+    """The zone shows the server's message on the file: a JSON message,
+    never a page."""
+    from splent_io.splent_feature_hubfile.uploads import new_upload_id
+
+    takes_models.register_ingest_validator(
+        "model", lambda path, name: [f"{name}: Line 1:0 - no root feature"]
+    )
+    with test_client.application.app_context():
+        make_user()
+    login()
+
+    def upload(name, data):
+        return test_client.post(
+            "/hubfile/upload",
+            data={
+                "upload_id": new_upload_id(),
+                "uuid": "p",
+                "file": (io.BytesIO(data), name),
+            },
+            content_type="multipart/form-data",
+            headers={"Accept": "application/json"},
+        )
+
+    invalid = upload("bad.uvl", b"nonsense")
+    other = upload("paper.pdf", b"%PDF")
+    big = upload("big.uvl", b"x" * 4096)
+
+    assert invalid.status_code == 400
+    assert invalid.get_json() == {"message": "bad.uvl: Line 1:0 - no root feature"}
+    assert other.status_code == 400
+    assert "paper.pdf is not a file this hub takes" in other.get_json()["message"]
+    assert big.status_code == 413
+    assert "1 KB a test model may have" in big.get_json()["message"]
+
+
+def test_a_request_bigger_than_any_upload_is_a_413_for_the_zone(
+    test_client, make_user, login, storage, takes_models, monkeypatch
+):
+    """The cap of the upload is the largest file it takes (a 64 KB ZIP
+    here) and the form around it, and a body announced bigger is answered
+    with JSON before anything reads it: CSRF's check included."""
+    monkeypatch.delenv("MAX_CONTENT_LENGTH", raising=False)
+    with test_client.application.app_context():
+        make_user()
+    login()
+
+    response = test_client.post(
+        "/hubfile/upload",
+        data={"uuid": "p", "file": (io.BytesIO(b"x" * (2 * 1024 * 1024)), "huge.zip")},
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 413
+    assert response.get_json()["code"] == "file_too_large"
+    assert response.get_json()["message"] == (
+        "The file is larger than the 64 KB an upload takes."
+    )
+    # Every other route keeps the app's cap.
+    from splent_io.splent_feature_hubfile.routes import upload_request_limit
+
+    with test_client.application.test_request_context():
+        assert upload_request_limit() == 64 * 1024 + 1024 * 1024
+
+
+def test_a_zip_is_staged_file_by_file(
+    test_client, make_user, login, store, takes_models
+):
+    import zipfile as zf
+
+    from splent_io.splent_feature_hubfile.uploads import new_upload_id
+
+    with test_client.application.app_context():
+        make_user()
+    login()
+    buffer = io.BytesIO()
+    with zf.ZipFile(buffer, "w") as archive:
+        archive.writestr("wrap/a.uvl", "features\n    A")
+        archive.writestr("wrap/sub/b.uvl", "features\n    B")
+    buffer.seek(0)
+
+    response = test_client.post(
+        "/hubfile/upload",
+        data={"upload_id": new_upload_id(), "uuid": "z", "file": (buffer, "m.zip")},
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 200
+    assert [f["relative_path"] for f in response.get_json()["files"]] == [
+        "a.uvl",
+        "sub/b.uvl",
+    ]
 
 
 def _github_response(status=200, content=b"features\n    Root", payload=None):
@@ -384,10 +503,15 @@ def _github_response(status=200, content=b"features\n    Root", payload=None):
     return resp
 
 
-def test_upload_from_github_saves_the_raw_file(test_client, make_user, login, storage):
+def test_upload_from_github_stages_the_raw_file(
+    test_client, make_user, login, store, takes_models
+):
+    from splent_io.splent_feature_hubfile.uploads import new_upload_id
+
     with test_client.application.app_context():
-        temp = make_user().temp_folder()
+        make_user()
     login()
+    upload_id = new_upload_id()
 
     with patch(
         "splent_io.splent_feature_hubfile.routes.requests.get",
@@ -396,6 +520,8 @@ def test_upload_from_github_saves_the_raw_file(test_client, make_user, login, st
         response = test_client.post(
             "/hubfile/upload-github",
             json={
+                "upload_id": upload_id,
+                "uuid": "gh1",
                 "github_url": "https://github.com/o/r.git",
                 "branch": "dev",
                 "file_path": "m/a.uvl",
@@ -406,11 +532,14 @@ def test_upload_from_github_saves_the_raw_file(test_client, make_user, login, st
     get.assert_called_once_with(
         "https://raw.githubusercontent.com/o/r/dev/m/a.uvl", timeout=10
     )
-    saved = response.get_json()["filename"]
-    assert saved.endswith("_a.uvl") and os.path.isfile(os.path.join(temp, saved))
+    body = response.get_json()
+    assert (body["part"], body["files"][0]["name"]) == ("gh1", "a.uvl")
+    assert len(os.listdir(store / "uploads" / upload_id)) == 1
 
 
-def test_upload_from_github_validates_its_input(test_client, make_user, login):
+def test_upload_from_github_validates_its_input(
+    test_client, make_user, login, takes_models
+):
     with test_client.application.app_context():
         make_user()
     login()
@@ -426,11 +555,13 @@ def test_upload_from_github_validates_its_input(test_client, make_user, login):
         return_value=_github_response(),
     ):
         assert (
-            post({"github_url": "https://github.com/o/r", "file_path": "a.txt"}) == 400
+            post({"github_url": "https://github.com/o/r", "file_path": "a.pdf"}) == 400
         )
 
 
-def test_list_github_files_keeps_only_uvl(test_client, make_user, login):
+def test_list_github_files_keeps_what_the_hub_takes(
+    test_client, make_user, login, takes_models
+):
     with test_client.application.app_context():
         make_user()
     login()
@@ -477,23 +608,74 @@ def test_the_upload_zone_carries_its_addresses_and_token(test_client):
     assert 'data-upload-url="/hubfile/upload"' in root
     assert 'data-delete-url="/hubfile/delete"' in root
     assert 'data-clear-url="/hubfile/clear_temp"' in root
+    assert re.search(r'data-upload-id="[0-9a-f]{32}"', root)
+    assert "data-limits=" in root
     assert "data-csrf-token=" in root
     assert 'data-preloaded="[]"' in root
     assert 'data-file-url="/hubfile/upload-github"' in zone
     assert 'data-list-url="/hubfile/list-github-files"' in zone
 
 
+def test_the_zone_says_what_it_takes_from_the_limits_of_the_types(
+    test_client, takes_models
+):
+    """The help text, the extensions Dropzone accepts and its limits come
+    from the same limits the server checks with."""
+    from splent_io.splent_feature_hubfile.hooks import upload_zone
+
+    with test_client.application.test_request_context("/datasets/upload"):
+        zone = str(upload_zone([], upload_id="c" * 32))
+    limits = json.loads(
+        html.unescape(re.search(r'data-limits="([^"]*)"', zone).group(1))
+    )
+    help_text = " ".join(
+        re.search(r"<p[^>]*data-hubfile-help[^>]*>(.*?)</p>", zone, re.S)
+        .group(1)
+        .split()
+    )
+
+    assert 'data-upload-id="cccccccccccccccccccccccccccccccc"' in zone
+    assert limits["types"] == [
+        {
+            "name": "model",
+            "label": "test model",
+            "extensions": [".uvl", ".txt"],
+            "max_bytes": 1024,
+        }
+    ]
+    assert limits["archive"]["max_bytes"] == 64 * 1024
+    assert help_text == (
+        "Attach .uvl, .txt files (1 KB at most each), or a .zip containing "
+        "folders (64 KB at most) - the folder structure inside the zip is kept "
+        "in your dataset."
+    )
+
+
+def test_a_zone_that_takes_nothing_says_so(test_client, takes_models, monkeypatch):
+    from splent_io.splent_feature_hubfile.hooks import upload_zone
+
+    monkeypatch.setitem(test_client.application.config, "TEST_MODEL_EXTENSIONS", [])
+    with test_client.application.test_request_context("/datasets/upload"):
+        zone = str(upload_zone([]))
+
+    assert "This site takes no files yet." in zone
+    assert "data-hubfile-select" not in zone
+
+
+def test_drawing_the_zone_writes_nothing(test_client, store, takes_models):
+    from splent_io.splent_feature_hubfile.hooks import upload_zone
+    from splent_io.splent_feature_hubfile.models import UploadSession
+
+    with test_client.application.test_request_context("/datasets/upload"):
+        upload_zone([])
+        assert UploadSession.query.count() == 0
+    assert not (store / "uploads").exists()
+
+
 def test_the_staged_files_reach_the_script_as_json_and_never_as_markup(
     test_client,
 ):
-    staged = [
-        {
-            "name": '"><script>alert(1)</script>.uvl',
-            "serverFilename": "abc_x.uvl",
-            "size": 3,
-            "uuid": "abc",
-        }
-    ]
+    staged = [{"name": '"><script>alert(1)</script>.uvl', "part": "abc", "size": 3}]
 
     zone = _zone(test_client, staged)
     value = re.search(r'data-preloaded="([^"]*)"', zone).group(1)

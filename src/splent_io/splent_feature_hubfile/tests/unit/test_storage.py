@@ -1,26 +1,175 @@
-"""The storage layout is dataset's, handed on by hubfile's storage module.
+"""The storage by key (HF-3): its keys never leave the store, nothing is
+written over, and a file of the store is linked where another one is copied.
 
-hubfile builds on dataset's helpers instead of owning the layout, so dataset
-needs nothing from hubfile to find, zip or move a dataset's files, and the
-paths are the ones hubfile wrote to while it owned them.
+The root is HUBFILE_STORAGE_ROOT, or the "hubfile" folder of the protected
+uploads hubfile 0.4 wrote to, so the files it left are found where they are.
 """
 
 import os
+import types
+
+import pytest
 
 from splent_io.splent_feature_hubfile import storage
+from splent_io.splent_feature_hubfile.storage import (
+    LocalStorageBackend,
+    StorageKeyError,
+    StorageService,
+    check_key,
+    checksum_algorithm,
+    derived_name,
+)
 
 
-def test_the_helpers_are_datasets():
-    from splent_io.splent_feature_dataset import storage as dataset_storage
-
-    assert storage.storage_root is dataset_storage.storage_root
-    assert storage.dataset_dir is dataset_storage.dataset_dir
+def _hubfile(**fields):
+    defaults = {"id": 7, "dataset_id": 3, "name": "model.uvl", "directory_path": ""}
+    return types.SimpleNamespace(**{**defaults, **fields})
 
 
-def test_the_files_stay_where_hubfile_wrote_them(tmp_path, monkeypatch):
+def test_the_root_is_the_folder_hubfile_04_wrote_to(tmp_path, monkeypatch):
     monkeypatch.setenv("PROTECTED_UPLOADS_DIR", str(tmp_path))
+    monkeypatch.delenv("HUBFILE_STORAGE_ROOT", raising=False)
 
-    assert storage.storage_root() == os.path.join(str(tmp_path), "hubfile")
+    assert storage.storage_root({}) == os.path.join(str(tmp_path), "hubfile")
+    assert (
+        storage.storage_root({"HUBFILE_STORAGE_ROOT": "/data/files"}) == "/data/files"
+    )
+    # The layout of hubfile 0.4, which the features above wrote their
+    # samples to, is still where it was.
     assert storage.dataset_dir(3, 4) == os.path.join(
         str(tmp_path), "hubfile", "user_3", "dataset_4"
     )
+
+
+def test_a_backend_that_does_not_exist_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="No storage backend"):
+        storage.backend_for({"HUBFILE_STORAGE_BACKEND": "s3"})
+
+
+def test_keys_name_the_dataset_and_the_file_and_never_the_owner():
+    service = StorageService(LocalStorageBackend("/store"))
+    hubfile = _hubfile(directory_path="nested/deep", name="Ünïcode model.uvl")
+
+    assert service.source_key(3, 7) == "datasets/3/src/7"
+    assert service.source_key(3, 7, "1a2b") == "datasets/3/src/7-1a2b"
+    assert service.derived_key(hubfile, "glencoe") == "datasets/3/derived/7/glencoe"
+    assert service.staged_key("a" * 32, 5) == f"uploads/{'a' * 32}/5"
+    assert service.legacy_source_key(hubfile, owner_id=9) == (
+        "user_9/dataset_3/uvl/nested/deep/Ünïcode model.uvl"
+    )
+    assert service.legacy_derived_key(hubfile, "glencoe", ".json", owner_id=9) == (
+        "user_9/dataset_3/glencoe/nested/deep/Ünïcode model.json"
+    )
+
+
+@pytest.mark.parametrize(
+    "key", ["", "/etc/passwd", "a/../b", "../a", "a//b", "a/./b", "a\\b", "a\0b"]
+)
+def test_a_key_never_leaves_the_store(tmp_path, key):
+    with pytest.raises(StorageKeyError):
+        check_key(key)
+    backend = LocalStorageBackend(str(tmp_path))
+    with pytest.raises(StorageKeyError):
+        backend.delete(key)
+
+
+def test_put_never_writes_over_a_file_and_links_only_its_own(tmp_path):
+    backend = LocalStorageBackend(str(tmp_path / "store"))
+    outside = tmp_path / "outside.uvl"
+    outside.write_text("one")
+    inside = tmp_path / "store" / "tmp" / "staged.uvl"
+    inside.parent.mkdir(parents=True)
+    inside.write_text("two")
+
+    backend.put("datasets/1/src/1", str(outside))
+    backend.put("datasets/1/src/2", str(inside))
+
+    first = backend.path("datasets/1/src/1")
+    second = backend.path("datasets/1/src/2")
+    # A file from elsewhere is copied, one of the store's linked.
+    assert os.stat(first).st_ino != os.stat(outside).st_ino
+    assert os.stat(second).st_ino == os.stat(inside).st_ino
+    # Writing a key again replaces the name, never the bytes another name
+    # shares: the link (the mirror of a migration) keeps its content.
+    replacement = tmp_path / "store" / "tmp" / "new.uvl"
+    replacement.write_text("three")
+    backend.put("datasets/1/src/2", str(replacement))
+    assert open(second).read() == "three"
+    assert inside.read_text() == "two"
+    assert not [
+        name for name in os.listdir(os.path.dirname(first)) if name.endswith(".part")
+    ]
+
+
+def test_writing_lands_whole_or_not_at_all(tmp_path):
+    backend = LocalStorageBackend(str(tmp_path))
+    with backend.writing("datasets/1/derived/1/glencoe") as path:
+        with open(path, "w") as handle:
+            handle.write("{}")
+    with pytest.raises(RuntimeError):
+        with backend.writing("datasets/1/derived/1/splot") as path:
+            with open(path, "w") as handle:
+                handle.write("half")
+            raise RuntimeError("the writer failed")
+
+    assert backend.exists("datasets/1/derived/1/glencoe")
+    assert not backend.exists("datasets/1/derived/1/splot")
+    assert backend.children("datasets/1/derived/1") == ["glencoe"]
+
+
+def test_move_delete_and_list(tmp_path):
+    backend = LocalStorageBackend(str(tmp_path))
+    with backend.writing("datasets/1/src/1") as path:
+        open(path, "w").write("a")
+    with backend.writing("datasets/1/src/2") as path:
+        open(path, "w").write("b")
+
+    assert list(backend.keys("datasets/1")) == ["datasets/1/src/1", "datasets/1/src/2"]
+    backend.move("datasets/1", "trash/x_dataset_1")
+    assert not backend.exists("datasets/1")
+    assert sorted(backend.keys("trash")) == [
+        "trash/x_dataset_1/src/1",
+        "trash/x_dataset_1/src/2",
+    ]
+    backend.move("datasets/9", "trash/nothing")  # nothing there is no error
+    backend.delete("trash")
+    assert list(backend.keys("")) == []
+
+
+def test_temporaries_go_and_the_old_ones_are_swept(tmp_path):
+    service = StorageService(LocalStorageBackend(str(tmp_path)))
+    with service.temporary_dir() as folder:
+        assert folder.startswith(str(tmp_path / "tmp"))
+        open(os.path.join(folder, "x"), "w").write("x")
+    assert service.backend.children("tmp") == []
+
+    left = service.temporary_file("download.zip")
+    open(left, "w").write("zip")
+    old = os.path.dirname(left)
+    os.utime(old, (0, 0))
+
+    assert service.sweep_temporaries(3600, dry_run=True) == 1
+    assert os.path.exists(left)
+    assert service.sweep_temporaries(3600) == 1
+    assert not os.path.exists(old)
+
+
+@pytest.mark.parametrize(
+    "checksum, algo",
+    [
+        ("a" * 64, "sha256"),
+        ("ABCDEF0123456789" * 4, "sha256"),
+        ("b" * 32, "md5"),
+        ("checksum3", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_the_algorithm_of_a_checksum_is_read_off_its_shape(checksum, algo):
+    assert checksum_algorithm(checksum) == algo
+
+
+def test_what_is_derived_takes_the_stem_of_the_name():
+    assert derived_name("model.uvl", ".json") == "model.json"
+    assert derived_name("my.model.UVL", ".cnf") == "my.model.cnf"
+    assert derived_name("model", ".splx") == "model.splx"

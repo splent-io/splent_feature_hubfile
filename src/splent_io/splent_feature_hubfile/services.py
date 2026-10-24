@@ -27,8 +27,12 @@ from splent_io.splent_feature_hubfile.repositories import (
     HubfileRepository,
     HubfileViewRecordRepository,
 )
-from splent_io.splent_feature_hubfile.signals import hubfile_downloaded, hubfile_viewed
-from splent_io.splent_feature_hubfile.storage import dataset_dir
+from splent_io.splent_feature_hubfile.signals import (
+    hubfile_created,
+    hubfile_downloaded,
+    hubfile_viewed,
+)
+from splent_io.splent_feature_hubfile.storage import StorageService, sha256_of
 
 UUID_PREFIX_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}_"
@@ -48,17 +52,7 @@ class HubfileService(BaseService):
         return self.repository.get_dataset_by_hubfile(hubfile)
 
     def get_path_by_hubfile(self, hubfile: Hubfile) -> str:
-        hubfile_user = self.get_owner_user_by_hubfile(hubfile)
-        hubfile_dataset = self.get_dataset_by_hubfile(hubfile)
-
-        path = os.path.join(
-            dataset_dir(hubfile_user.id, hubfile_dataset.id),
-            "uvl",
-            *(hubfile.directory_path.split("/") if hubfile.directory_path else ()),
-            hubfile.name,
-        )
-
-        return path
+        return StorageService().local_path(hubfile)
 
     def get_by_ids(self, ids: list[int]) -> list[Hubfile]:
         return self.repository.get_by_ids(ids)
@@ -66,13 +60,17 @@ class HubfileService(BaseService):
     def create_from_file(
         self, dataset_id: int, filepath: str, directory_path: str = "", **columns
     ) -> Hubfile:
-        """Create a Hubfile from a file already placed in the destination directory.
+        """Store the file at ``filepath`` as a file of dataset ``dataset_id``.
+
+        The storage keeps a copy under the file's key (a hard link where it
+        can), so ``filepath`` stays the caller's; a rollback takes the copy
+        away again.
 
         Args:
             dataset_id (int): ID of the dataset (container) the file belongs to.
             filepath (str): Full path to the file.
-            directory_path (str): POSIX relative folder inside the dataset's uvl
-                tree ("" for the root).
+            directory_path (str): POSIX relative folder of the file in the
+                dataset ("" for the root).
             **columns: columns the features stacked on top add to Hubfile
                 (featuremodel passes ``feature_model_id``).
 
@@ -82,24 +80,129 @@ class HubfileService(BaseService):
         if not os.path.isfile(filepath):
             raise FileNotFoundError(f"File not found: {filepath}")
 
-        return self.repository.create(
+        return self.store_file(
+            dataset_id, filepath, directory_path=directory_path, **columns
+        )
+
+    def store_file(
+        self,
+        dataset_id: int,
+        filepath: str,
+        name: str | None = None,
+        directory_path: str = "",
+        artifact_type: str | None = None,
+        release_source: bool = False,
+        **columns,
+    ) -> Hubfile:
+        """Add the local file ``filepath`` to dataset ``dataset_id`` as
+        ``name`` (its own name by default), in the caller's transaction.
+
+        The row is written first, for its id, and the content placed under
+        the key that id gives (storage.py), so a rollback takes both away;
+        with ``release_source`` the commit takes ``filepath`` away (it was
+        staged for this). The file type runs its handlers (featuremodel gives
+        a UVL model its feature model), and hubfile-created announces it.
+        """
+        from splent_io.splent_feature_hubfile import artifacts
+
+        name = name or os.path.basename(filepath)
+        checksum = self._calculate_checksum(filepath)
+        if artifact_type is None:
+            kind = artifacts.type_for(name)
+            artifact_type = kind.name if kind else artifacts.GENERIC
+        hubfile = self.repository.create(
             commit=False,
             dataset_id=dataset_id,
-            name=os.path.basename(filepath),
+            name=name,
             directory_path=directory_path,
             size=os.path.getsize(filepath),
-            checksum=self._calculate_checksum(filepath),
+            checksum=checksum,
+            checksum_algo="sha256",
+            content_sha256=checksum,
+            artifact_type=artifact_type,
+            storage_status="ok",
             **columns,
         )
+        storage = StorageService()
+        key = storage.source_key(dataset_id, hubfile.id)
+        storage.place(filepath, key, release_source=release_source)
+        hubfile.storage_key = key
+        return self._announce(hubfile)
+
+    def store_staged(self, dataset_id: int, staged, name: str | None = None):
+        """Add a file staged for an upload (uploads.StagedFile) to dataset
+        ``dataset_id``. Its content reaches the file's key now, and leaves
+        the upload once the transaction commits."""
+        hubfile = self.repository.create(
+            commit=False,
+            dataset_id=dataset_id,
+            name=name or staged.name,
+            directory_path=staged.directory_path,
+            size=staged.size,
+            checksum=staged.checksum,
+            checksum_algo="sha256",
+            content_sha256=staged.checksum,
+            artifact_type=staged.artifact_type,
+            storage_status="ok",
+        )
+        storage = StorageService()
+        key = storage.source_key(dataset_id, hubfile.id)
+        storage.place_key(staged.storage_key, key)
+        hubfile.storage_key = key
+        return self._announce(hubfile)
+
+    def _announce(self, hubfile: Hubfile) -> Hubfile:
+        """The file type's handlers, then hubfile-created, once the content
+        is at its key: the domain features (flamapy, factlabel) read it."""
+        from splent_io.splent_feature_hubfile import artifacts
+
+        artifacts.run_ingest_handlers(hubfile)
+        self.repository.session.flush()
+        hubfile_created.send(
+            hubfile, hubfile_id=hubfile.id, path=StorageService().local_path(hubfile)
+        )
+        return hubfile
+
+    def replace_content(self, hubfile: Hubfile, filepath: str) -> Hubfile:
+        """Give ``hubfile`` the content of the local file ``filepath``, in the
+        caller's transaction, once it has passed the checks of the file's
+        type (UploadError otherwise).
+
+        The new content goes under a key of its own, so the old one stays
+        until the replacement commits and is trashed then; a rollback takes
+        the new one away. The domain features redo their work after the
+        commit (notify_changed).
+        """
+        from splent_io.splent_feature_hubfile import artifacts
+        from splent_io.splent_feature_hubfile.uploads import UploadError
+
+        kind = artifacts.get_type(artifacts.type_of(hubfile))
+        if kind is None or not kind.takes(hubfile.name):
+            raise UploadError(f"{hubfile.name} is not a file this hub takes.")
+        size = os.path.getsize(filepath)
+        problems = artifacts.validate_on_ingest(filepath, hubfile.name, kind, size)
+        if problems:
+            raise UploadError("\n".join(problems))
+
+        storage = StorageService()
+        previous = hubfile.storage_key
+        key = storage.source_key(hubfile.dataset_id, hubfile.id, uuid.uuid4().hex[:8])
+        storage.place(filepath, key)
+        if previous:
+            storage.delete_after_commit(previous)
+        checksum = self._calculate_checksum(filepath)
+        hubfile.storage_key = key
+        hubfile.storage_status = "ok"
+        hubfile.size = size
+        hubfile.checksum = checksum
+        hubfile.checksum_algo = "sha256"
+        hubfile.content_sha256 = checksum
+        return hubfile
 
     @staticmethod
     def _calculate_checksum(filepath: str) -> str:
         """Compute the SHA256 hash of the file."""
-        sha256 = hashlib.sha256()
-        with open(filepath, "rb") as f:
-            for chunk in iter(lambda: f.read(4096), b""):
-                sha256.update(chunk)
-        return sha256.hexdigest()
+        return sha256_of(filepath)
 
     def get_hubfile_url(self, hubfile: Hubfile) -> str:
         dataset = self.get_dataset_by_hubfile(hubfile)
@@ -130,15 +233,16 @@ class HubfileService(BaseService):
     def notify_changed(self, hubfile: Hubfile) -> None:
         """Re-run the domain processing for a file whose content was replaced,
         as its creation did (fact label, flamapy transform)."""
-        from splent_io.splent_feature_hubfile.signals import hubfile_created
-
         hubfile_created.send(
-            hubfile, hubfile_id=hubfile.id, path=hubfile.get_full_path()
+            hubfile, hubfile_id=hubfile.id, path=StorageService().local_path(hubfile)
         )
 
     def clear_temp(self):
-        """Wipe and recreate the current user's temp folder. Raises on I/O error;
-        the route maps the outcome to an HTTP response."""
+        """Wipe and recreate the current user's temp folder, where dataset 0.4
+        and earlier staged an upload. Uploads are staged by upload_id now
+        (uploads.py), and nothing of this feature writes there.
+
+        Raises on I/O error; the route maps the outcome to an HTTP response."""
         temp_folder = current_user.temp_folder()
         if os.path.exists(temp_folder):
             shutil.rmtree(temp_folder, ignore_errors=True)
