@@ -186,6 +186,12 @@ dataset carries it. A file every check takes is stored; one refused by any
 is not, wherever it comes from: the zone, a ZIP, GitHub, an import, the
 API, a replaced file or a new version.
 
+What dataset's forms call the files of the hub, and which extensions their
+file inputs take, come from the same registry: `files_noun()`, the noun of
+the one type that takes files ("UVL files", which uvl registers) or
+"files", and `accept(hubfile=None)`, the extensions of a file's type or of
+every type, both template globals (`hubfile_files_noun`, `hubfile_accept`).
+
 The upload zone, its help text and the request cap of the upload all come
 from the same limits (`upload_limits`): Dropzone takes the extensions of
 the types and `.zip`, refuses a file over its type's limit before sending

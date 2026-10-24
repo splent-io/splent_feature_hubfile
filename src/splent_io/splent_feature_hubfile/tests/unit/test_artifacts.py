@@ -207,3 +207,36 @@ def test_a_limit_left_out_keeps_the_apps_cap(registry):
     limits = registry.upload_limits({**CONFIG, "HUBFILE_ZIP_MAX_SIZE": None})
 
     assert limits["request_max_bytes"] is None
+
+
+def test_what_the_pages_call_the_files(registry):
+    """One type that takes files names them ("UVL models" by its label, or
+    the noun it registers); several, or none, are files."""
+    any_file = {**CONFIG, "HUBFILE_FILE_EXTENSIONS": ["*"]}
+    nothing = {**CONFIG, "UVL_EXTENSIONS": []}
+
+    assert registry.files_noun(CONFIG) == "UVL models"
+    assert registry.files_noun(any_file) == "files"
+    assert registry.files_noun(nothing) == "files"
+    registry.register_artifact_type(
+        "uvl",
+        "UVL model",
+        extensions="UVL_EXTENSIONS",
+        max_size="UVL_MAX_SIZE",
+        noun="UVL files",
+    )
+    assert registry.files_noun(CONFIG) == "UVL files"
+
+
+def test_what_a_file_input_takes(registry):
+    some = {**CONFIG, "HUBFILE_FILE_EXTENSIONS": [".csv", ".UVL"]}
+    any_file = {**CONFIG, "HUBFILE_FILE_EXTENSIONS": ["*"]}
+
+    class Row:
+        artifact_type = "uvl"
+        name = "m.uvl"
+
+    assert registry.accept(config=CONFIG) == ".uvl"
+    assert registry.accept(config=some) == ".uvl,.csv"
+    assert registry.accept(config=any_file) == ""
+    assert registry.accept(Row(), config=some) == ".uvl"
