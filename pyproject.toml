@@ -54,7 +54,7 @@ docker     = []
 [tool.splent.contract.requires]
 features = ["auth", "dataset>=0.1.1"]
 env_vars = ["HUBFILE_MAX_FILES", "HUBFILE_MAX_UNZIPPED_BYTES", "HUBFILE_MAX_ZIP_RATIO", "HUBFILE_TASKS_MODE"]
-signals  = []
+signals  = ["user-deleting"]
 
 [tool.splent.contract.extensible]
 services  = ["HubfileDownloadRecordService", "HubfileService", "HubfileViewRecordService", "UploadIngestService"]

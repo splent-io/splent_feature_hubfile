@@ -6,10 +6,36 @@ and do their processing, and the hub never imports them.
 
 hubfile-viewed and hubfile-downloaded are sent once per new visitor (the
 cookie decides), for whoever counts them (statistics).
+
+hubfile listens to auth's user-deleting: the account's records of the files
+it viewed and downloaded let go of it (see forget_the_account below).
 """
 
-from splent_framework.signals.signal_utils import define_signal
+from splent_framework.signals.signal_utils import connect_signal, define_signal
 
 hubfile_created = define_signal("hubfile-created", "splent_feature_hubfile")
 hubfile_viewed = define_signal("hubfile-viewed", "splent_feature_hubfile")
 hubfile_downloaded = define_signal("hubfile-downloaded", "splent_feature_hubfile")
+
+
+@connect_signal("user-deleting", "splent_feature_hubfile")
+def forget_the_account(sender, user, session, **kwargs):
+    """Keep the account's visits and downloads of files counted, as a
+    visitor's without account, as the account is deleted.
+
+    Every record pointed at the account, and hubfile did not listen to
+    user-deleting, so the database refused to delete an account that had
+    ever opened or downloaded a file while signed in, and the accounts screen
+    answered with AccountInUseError. The records let go of it through the
+    session auth hands to user-deleting, in the same transaction as the
+    account, so a refusal of anything else keeps them as they were. The files
+    themselves belong to datasets, which dataset takes care of.
+    """
+    from splent_io.splent_feature_hubfile.models import (
+        HubfileDownloadRecord,
+        HubfileViewRecord,
+    )
+
+    for model in (HubfileViewRecord, HubfileDownloadRecord):
+        for record in session.query(model).filter_by(user_id=user.id):
+            record.user_id = None
