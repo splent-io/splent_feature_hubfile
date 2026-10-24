@@ -41,14 +41,13 @@ def _int(value, default: int) -> int:
         return default
 
 
-def _size(name: str, default: int) -> int | None:
-    """Bytes from 100M, 1G or 524288. A typo keeps the default, as before
-    the schema."""
-    raw = os.getenv(name, "").strip()
-    if not raw:
+def _size(raw: str, default: int) -> int | None:
+    """Bytes from 100M, 1G or 524288, 0 for no limit. A typo keeps the
+    default, as before the schema."""
+    if not raw.strip():
         return default
     try:
-        return size_in_bytes(raw)
+        return size_in_bytes(raw.strip())
     except ValueError:
         return default
 
@@ -90,10 +89,12 @@ def inject_config(app):
                 os.getenv("HUBFILE_FILE_EXTENSIONS", "")
             ),
             "HUBFILE_FILE_MAX_SIZE": _size(
-                "HUBFILE_FILE_MAX_SIZE", DEFAULT_FILE_MAX_SIZE
+                os.getenv("HUBFILE_FILE_MAX_SIZE", ""), DEFAULT_FILE_MAX_SIZE
             ),
             # The largest ZIP an upload takes, before it unpacks.
-            "HUBFILE_ZIP_MAX_SIZE": _size("HUBFILE_ZIP_MAX_SIZE", DEFAULT_ZIP_MAX_SIZE),
+            "HUBFILE_ZIP_MAX_SIZE": _size(
+                os.getenv("HUBFILE_ZIP_MAX_SIZE", ""), DEFAULT_ZIP_MAX_SIZE
+            ),
             # The most bytes the ZIPs of one upload may unpack to, counted as
             # they unpack, whatever their headers claim (HF-2).
             "HUBFILE_MAX_UNZIPPED_BYTES": _int(

@@ -27,8 +27,10 @@ CONFIG = {
 
 @pytest.fixture
 def registry(isolated_artifacts):
-    for name in list(isolated_artifacts._types):
-        del isolated_artifacts._types[name]
+    """Two types and nothing else: the checks, handlers and derived formats
+    the features of the product registered are left out."""
+    for table in ("_types", "_validators", "_handlers", "_derived"):
+        getattr(isolated_artifacts, table).clear()
     isolated_artifacts.register_artifact_type(
         "uvl", "UVL model", extensions="UVL_EXTENSIONS", max_size="UVL_MAX_SIZE"
     )

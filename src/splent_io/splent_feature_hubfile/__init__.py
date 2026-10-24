@@ -1,6 +1,5 @@
-import os
-
 from splent_framework.blueprints.base_blueprint import create_blueprint
+from splent_framework.configuration.layers import from_environment
 from splent_framework.services.service_locator import register_service
 
 from splent_io.splent_feature_hubfile.services import (
@@ -77,7 +76,7 @@ def cap_the_uploads(app):
 
         if request.endpoint not in UPLOAD_ENDPOINTS:
             return None
-        if os.getenv("MAX_CONTENT_LENGTH", "").strip():
+        if from_environment("MAX_CONTENT_LENGTH"):
             return None
         limit = upload_request_limit()
         if limit is None:

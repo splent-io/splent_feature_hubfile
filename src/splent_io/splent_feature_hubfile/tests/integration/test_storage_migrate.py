@@ -176,3 +176,27 @@ def flamapy_formats(isolated_artifacts):
     """The derived formats flamapy registers, which the move takes along."""
     isolated_artifacts.register_derived_format("glencoe", ".json", "uvl")
     return isolated_artifacts
+
+
+def test_a_dataset_is_settled_in_the_callers_transaction(old_layout, store):
+    """What a transfer does before it changes the owner the old layout
+    names: the files go to their keys, and back if the transaction rolls
+    back."""
+    from splent_io.splent_feature_dataset.models import DataSet
+    from splent_io.splent_feature_hubfile.storage import StorageService
+
+    ids, (owner, first) = old_layout
+    old = store / f"user_{owner.id}/dataset_{first.id}/uvl/sub/a.uvl"
+
+    StorageService().settle_dataset(db.session.get(DataSet, first.id))
+    assert not old.exists()
+    db.session.rollback()
+
+    assert old.exists()
+    assert _row(ids["ok"]).storage_key is None
+
+    StorageService().settle_dataset(db.session.get(DataSet, first.id))
+    db.session.commit()
+
+    assert _row(ids["ok"]).storage_key == f"datasets/{first.id}/src/{ids['ok']}"
+    assert not old.exists()

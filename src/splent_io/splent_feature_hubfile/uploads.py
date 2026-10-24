@@ -125,6 +125,10 @@ def _accepted_text() -> str:
 
 
 class UploadSessionService:
+    #: What a refusal raises, for the features that reach this service
+    #: through the service locator and cannot import it (dataset).
+    UploadError = UploadError
+
     def __init__(self):
         self.session = db.session
         self.storage = StorageService()

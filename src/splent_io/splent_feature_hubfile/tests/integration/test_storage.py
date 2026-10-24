@@ -102,11 +102,12 @@ def test_a_deleted_file_goes_to_the_trash_with_what_was_derived_from_it(
     db.session.commit()
 
     assert not (store / key).exists()
-    trashed = sorted(StorageService().backend.keys("trash"))
-    assert [k.split("/", 2)[2] for k in trashed] == [
-        f"derived/{hubfile.id}/glencoe",
-        f"src/{hubfile.id}",
-    ]
+    trashed = {k.split("/", 2)[2] for k in StorageService().backend.keys("trash")}
+    # With flamapy in the product, its other exports go along too.
+    assert {f"derived/{hubfile.id}/glencoe", f"src/{hubfile.id}"} <= trashed
+    for left in ("src", "derived"):
+        prefix = f"datasets/{hubfile.dataset_id}/{left}"
+        assert not any(StorageService().backend.keys(prefix))
 
 
 def test_a_discarded_dataset_goes_to_the_trash_once_the_deletion_commits(

@@ -593,6 +593,16 @@ class StorageService:
 
         on_commit(to_trash, session)
 
+    def settle_dataset(self, dataset, session=None) -> None:
+        """Move the files of ``dataset`` still in the layout of hubfile 0.4
+        to their keys, in the caller's transaction, which a rollback undoes:
+        before a transfer changes the owner that layout names (legacy.py)."""
+        from splent_io.splent_feature_hubfile import legacy
+
+        for hubfile in dataset.files():
+            if hubfile.storage_key is None:
+                legacy.settle(hubfile, dataset.user_id, self, session=session)
+
     def discard_file(self, hubfile, session=None) -> None:
         """Move a deleted file, and what is derived from it, to the trash
         once ``session`` commits."""
