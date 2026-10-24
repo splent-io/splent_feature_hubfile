@@ -1,5 +1,4 @@
 import Dropzone from "dropzone";
-import { FeatureModel } from "uvl-parser";
 
 import { initializeGithubUpload } from "./github_upload.js";
 
@@ -14,6 +13,10 @@ import { initializeGithubUpload } from "./github_upload.js";
 // The server checks every file and refuses what the hub does not take, with
 // the reason, which the file shows. The zone checks the same limits first
 // (data-limits, the server's own), so a file that is too big is not sent.
+// A file type may add a check of its own here, in the browser: the features
+// that know it register it in window.SPLENT.hubfile.fileChecks, by the
+// type's name, as a function of the file's text that throws what is wrong
+// (uvl checks the syntax of a UVL model).
 
 // No element is made a dropzone by its class: this script makes the one zone.
 Dropzone.autoDiscover = false;
@@ -38,6 +41,15 @@ function icon(name, size = 16) {
     const feather = window.feather;
     if (!feather || !feather.icons[name]) return "";
     return feather.icons[name].toSvg({ width: size, height: size, "aria-hidden": "true", focusable: "false" });
+}
+
+// The browser checks of the file types, which features load after this bundle:
+// asked for when a file comes, so the order the scripts load in does not
+// matter.
+function fileCheck(typeName) {
+    const hubfile = window.SPLENT && window.SPLENT.hubfile;
+    const checks = (hubfile && hubfile.fileChecks) || {};
+    return typeof checks[typeName] === "function" ? checks[typeName] : null;
 }
 
 // crypto.randomUUID() only exists on HTTPS and localhost.
@@ -281,13 +293,15 @@ export function initializeUploadZone() {
         // A file that did not come through the browser has nothing to read.
         if (file.staged || !(file instanceof Blob)) return;
 
-        // Syntactic validation of .uvl files, before the server sees them.
-        if ((file.name.split(".").pop() || "").toLowerCase() === "uvl") {
+        // The check of the file's type, before the server sees the file.
+        const type = isArchive(file.name) ? null : typeFor(file.name);
+        const check = type ? fileCheck(type.name) : null;
+        if (check) {
             const reader = new FileReader();
             reader.onload = (event) => {
                 const syntax = file.previewElement && file.previewElement.querySelector("[data-hubfile-syntax]");
                 try {
-                    new FeatureModel(event.target.result).getFeatureModel();
+                    check(event.target.result);
                     badge(file, "Valid syntax", "success");
                 } catch (error) {
                     if (!syntax) return;
@@ -295,7 +309,7 @@ export function initializeUploadZone() {
                     alert.className = "alert alert-danger small py-2 px-3 mt-2 mb-0";
                     const strong = document.createElement("strong");
                     strong.textContent = "Error:";
-                    alert.append(strong, ` Syntax error: ${error.message}`);
+                    alert.append(strong, ` ${error.message}`);
                     syntax.append(alert);
                 }
             };

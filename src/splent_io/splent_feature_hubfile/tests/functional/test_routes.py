@@ -7,7 +7,6 @@ import io
 import json
 import os
 import re
-import zipfile
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -54,7 +53,7 @@ def test_dataset_page_shows_the_workbench(
     # CodeMirror ships with the feature: the page asks no other site.
     assert "/hubfile/vendor/npm/codemirror/lib/codemirror.js" in body
     assert "cdn.jsdelivr.net/npm/codemirror" not in body
-    # Without a side panel (factlabel adds one) the UVL panel takes the
+    # Without a side panel (factlabel adds one) the file's panel takes the
     # whole width.
     if not get_template_hooks("hubfile.workbench.side_panel"):
         assert 'class="col-lg-12 col-12 workbench-uvl-row"' in body
@@ -86,7 +85,9 @@ def test_an_unknown_file_or_doi_is_404(
 def test_domain_features_extend_the_workbench(
     test_client, make_user, make_dataset, make_hubfile, isolated_hooks
 ):
-    _, file_id = _public_file(test_client, make_user, make_dataset, make_hubfile)
+    dataset_id, file_id = _public_file(
+        test_client, make_user, make_dataset, make_hubfile
+    )
     register_template_hook(
         "hubfile.workbench.export_items",
         lambda f: '<li><a class="dropdown-item" href="#" data-export="splot">SPLOT</a></li>',
@@ -95,8 +96,22 @@ def test_domain_features_extend_the_workbench(
         "hubfile.workbench.file_urls", lambda f: {"splot": f"/splot/{f.id}"}
     )
     register_template_hook(
-        "hubfile.workbench.uvl_actions",
+        "hubfile.workbench.actions",
         lambda f: f'<a id="ide" data-workbench-href="ide_url" href="/ide/{f.id}">IDE</a>',
+    )
+    # The name flamapy 0.3 filled, still drawn for one minor.
+    register_template_hook(
+        "hubfile.workbench.uvl_actions", lambda f: '<a id="legacy">IDE</a>'
+    )
+    register_template_hook(
+        "hubfile.workbench.dialogs", lambda f: '<div class="modal" id="extra-dialog">'
+    )
+    register_template_hook(
+        "hubfile.workbench.scripts", lambda d: f"<script>/* mode {d.id} */</script>"
+    )
+    register_template_hook(
+        "hubfile.workbench.file_view",
+        lambda f: {"mode": "pizza", "label": "PIZZA", "logo": "/pizza.svg"},
     )
     register_template_hook(
         "hubfile.workbench.side_panel",
@@ -113,8 +128,17 @@ def test_domain_features_extend_the_workbench(
     assert 'data-export="splot"' in body
     assert f'"splot": "/splot/{file_id}"' in body
     assert f'href="/ide/{file_id}"' in body
+    assert 'id="legacy"' in body
     assert 'data-panel-key="extra"' in body
     assert 'class="col-lg-7 col-12 workbench-uvl-row"' in body
+    assert 'id="extra-dialog"' in body
+    # Its script comes after CodeMirror and before the workbench's own.
+    script = body.index(f"/* mode {dataset_id} */")
+    assert body.index("codemirror.js") < script < body.index("const WORKBENCH")
+    # The open file is shown as its feature says, and so is each one.
+    assert re.search(r'id="workbench-file-logo" src="/pizza.svg"', body)
+    assert '"mode": "pizza"' in body
+    assert re.search(r'id="workbench-export-file">PIZZA<', body)
     assert content["ide_url"] == f"/ide/{file_id}"
 
 
@@ -127,7 +151,7 @@ def test_workbench_content(test_client, make_user, make_dataset, make_hubfile):
     data = test_client.get(f"/hubfiles/{file_id}/workbench-content").get_json()
 
     assert data["name"] == "model.uvl"
-    assert data["uvl"] == "features\n    Pizza\n"
+    assert data["content"] == "features\n    Pizza\n"
     assert data["download_url"] == f"/hubfiles/download/{file_id}"
     assert data["raw_url"] == f"/hubfiles/raw/{file_id}/model.uvl"
     assert data["view_url"] == "/doi/10.1234/test1/files/model.uvl"
@@ -179,13 +203,11 @@ def test_files_of_a_local_dataset_are_for_its_owner_only(
         f"/hubfiles/{file_id}/workbench-content",
         f"/hubfiles/download/{file_id}",
         f"/hubfiles/raw/{file_id}/model.uvl",
-        f"/hubfile/to_latex/{file_id}",
-        f"/hubfile/to_latex_zip/{file_id}",
     ]
 
-    assert [test_client.get(u).status_code for u in urls] == [404] * 5
+    assert [test_client.get(u).status_code for u in urls] == [404] * 3
     login("other@example.com")
-    assert [test_client.get(u).status_code for u in urls] == [404] * 5
+    assert [test_client.get(u).status_code for u in urls] == [404] * 3
     assert (
         test_client.get(
             f"/datasets/unsynchronized/{dataset_id}/files/{file_id}"
@@ -194,7 +216,7 @@ def test_files_of_a_local_dataset_are_for_its_owner_only(
     )
     test_client.get("/logout")
     login()
-    assert [test_client.get(u).status_code for u in urls] == [200] * 5
+    assert [test_client.get(u).status_code for u in urls] == [200] * 3
     assert (
         test_client.get(
             f"/datasets/unsynchronized/{dataset_id}/files/{file_id}"
@@ -222,69 +244,25 @@ def test_a_file_of_another_dataset_is_not_opened_in_this_one(
     )
 
 
-# ── LaTeX ────────────────────────────────────────────────────────────────────
-
-
-def test_latex_content_and_zip(test_client, make_user, make_dataset, make_hubfile):
-    _, file_id = _public_file(test_client, make_user, make_dataset, make_hubfile)
-
-    content = test_client.get(f"/hubfile/to_latex/{file_id}").get_json()
-    zipped = test_client.get(f"/hubfile/to_latex_zip/{file_id}?include_document=true")
-
-    assert content["filename"] == "model.tex"
-    assert content["content"].startswith("\\usepackage{uvlhighlight}")
-    assert "features\n    Pizza" in content["content"]
-    assert zipped.mimetype == "application/zip"
-    with zipfile.ZipFile(io.BytesIO(zipped.data)) as zf:
-        names = zf.namelist()
-        assert "model.tex" in names
-        assert "\\begin{document}" in zf.read("model.tex").decode()
-        # The uvlhighlight package travels with it, with its licence.
-        assert "uvlhighlight/uvlhighlight.sty" in names
-        assert "uvlhighlight/LICENSE.txt" in names
-
-
-def test_latex_of_a_missing_file_is_404(test_client):
-    assert test_client.get("/hubfile/to_latex_zip/999").status_code == 404
-
-
-def test_the_latex_zip_says_when_uvlhighlight_is_missing(
-    test_client, make_user, make_dataset, make_hubfile, tmp_path, monkeypatch
-):
-    # Without the package the .tex does not compile: a ZIP without it used
-    # to look complete.
-    from splent_io.splent_feature_hubfile import routes
-
-    _, file_id = _public_file(test_client, make_user, make_dataset, make_hubfile)
-    monkeypatch.setattr(routes, "UVLHIGHLIGHT_DIR", tmp_path / "missing")
-
-    response = test_client.get(f"/hubfile/to_latex_zip/{file_id}")
-
-    assert response.status_code == 500
-    assert "uvlhighlight" in response.get_json()["error"]
-
-
-def test_uvlhighlight_ships_with_its_licence():
-    from splent_io.splent_feature_hubfile.routes import UVLHIGHLIGHT_DIR
-
-    assert (UVLHIGHLIGHT_DIR / "uvlhighlight.sty").is_file()
-    licence = (UVLHIGHLIGHT_DIR / "LICENSE.txt").read_text()
-    assert "LaTeX Project Public License" in licence
-
-
 # ── The workbench's own assets and icons ─────────────────────────────────────
 
 
-def test_the_workbench_draws_the_uvl_logo_of_the_feature(
-    test_client, make_user, make_dataset, make_hubfile
+def test_a_file_no_feature_knows_is_plain_text_under_its_label(
+    test_client, make_user, make_dataset, make_hubfile, isolated_hooks
 ):
+    """The hub knows no format: without a feature that shows the file, the
+    panel names the file's type and draws no logo, and the editor no mode."""
+    template_hooks._hooks["hubfile.workbench.file_view"] = []
     _public_file(test_client, make_user, make_dataset, make_hubfile)
 
     body = test_client.get("/doi/10.1234/test1/").data.decode()
-    logo = re.search(r'<img src="([^"]*uvl_logo\.svg[^"]*)"', body).group(1)
+    logo = re.search(r'<img id="workbench-file-logo"[^>]*>', body).group(0)
+    label = re.search(r'<span id="workbench-file-label"[^>]*>([^<]*)<', body)
 
-    assert logo.startswith("/hubfile/vendor/uvl/uvl_logo.svg")
-    assert test_client.get(logo).status_code == 200
+    assert "src=" not in logo and "d-none" in logo
+    assert label.group(1).strip() and "d-none" not in label.group(0)
+    assert '"mode": null' in body
+    assert "uvl_logo" not in body
 
 
 def test_the_workbench_buttons_are_feather_icons_with_names(
@@ -301,9 +279,6 @@ def test_the_workbench_buttons_are_feather_icons_with_names(
     for button in buttons:
         assert "aria-label=" in button.split(">", 1)[0], button
         assert "data-feather=" in button
-    for dialog in ("latexExportModal", "latexViewModal"):
-        start = body.index(f'id="{dialog}"')
-        assert 'class="btn-close"' in body[start : start + 600]
 
 
 # ── Upload staging ───────────────────────────────────────────────────────────

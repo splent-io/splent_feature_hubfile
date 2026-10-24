@@ -1,9 +1,8 @@
 const path = require('path');
 
 // webpack runs from the product root and a feature cannot add to the
-// product's node_modules, so uvl-parser and its antlr4 (the versions uvlhub's
-// lockfile pinned) and Dropzone ship in assets/vendor/npm, each with its
-// licence, and are resolved from there first.
+// product's node_modules, so Dropzone ships in assets/vendor/npm, with its
+// licence, and is resolved from there first.
 module.exports = {
   entry: path.resolve(__dirname, './scripts.js'),
   output: {

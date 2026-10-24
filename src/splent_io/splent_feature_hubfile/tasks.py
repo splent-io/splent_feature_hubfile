@@ -1,4 +1,4 @@
-"""Background work for the features that process files (flamapy, factlabel).
+"""Background work for the features that process files (uvl, factlabel).
 
 uvlhub sent this work to an RQ queue drained by a worker container. A SPLENT
 product runs no worker by default, so the work runs in a thread of the web
@@ -9,7 +9,7 @@ process instead, with the app context it needs. HUBFILE_TASKS_MODE picks:
 - "sync": right away, in the caller (what the tests use).
 
 Tasks are named by dotted path, as RQ wants them, e.g.
-"splent_io.splent_feature_flamapy.tasks.transform_uvl".
+"splent_io.splent_feature_uvl.tasks.transform_hubfile".
 
 A task that reads the database (factlabel reads the new hubfile) passes
 after_commit=True: hubfile-created is sent while the row is being flushed,

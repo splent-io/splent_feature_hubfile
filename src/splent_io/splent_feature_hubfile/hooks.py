@@ -4,34 +4,67 @@ The dataset page (splent_feature_dataset) leaves room for its files; this
 feature fills it:
 
 - dataset.view.meta: the file tree in the metadata column,
-- dataset.view.workbench: the model picker, the UVL panel and its exports,
+- dataset.view.workbench: the file picker, the panel that shows the open
+  file and its exports,
 - dataset.view.scripts: CodeMirror and the workbench's own script,
 - dataset.form.upload(preloaded, upload_id): the upload zone of the upload
   form, a dropzone that stages the files in the upload ``upload_id`` (a new
   one when the form names none) and an import from GitHub, with the files
-  dataset's import from a URL already staged there,
+  an import from a URL (uvl's) already staged there,
 - dataset.form.scripts: this feature's bundle on the upload and edit form,
   ahead of dataset's own, which drives the zone and registers it as the
   provider of dataset's upload contract (window.SPLENT.dataset.uploads).
 
-The workbench in turn leaves room for the domain features (flamapy,
-factlabel), so the hub never imports them:
+The workbench shows any file as text. It in turn leaves room for the
+features that know a kind of file (uvl, factlabel), so the hub never
+imports them:
 
+- hubfile.workbench.file_view(hubfile): how the panel shows a file, as
+  {"mode": the CodeMirror mode, "logo": an image for the panel's header,
+  "label": the name of the format}; a file no feature knows is plain text
+  under its type's label,
 - hubfile.workbench.export_items(selected_file): <li> entries of the export menu,
 - hubfile.workbench.file_urls(hubfile): {format: url} for those entries,
-- hubfile.workbench.uvl_actions(selected_file): buttons of the UVL panel,
-- hubfile.workbench.side_panel(selected_file): a panel beside the UVL one,
+  and for any other button bound to a format (data-workbench-format),
+- hubfile.workbench.actions(selected_file): buttons of the panel's header,
+- hubfile.workbench.uvl_actions(selected_file): the same, the name flamapy
+  0.3 filled; it goes in the next minor,
+- hubfile.workbench.side_panel(selected_file): a panel beside the file's,
+- hubfile.workbench.dialogs(selected_file): dialogs the buttons open,
+- hubfile.workbench.scripts(dataset): scripts and styles that load after
+  CodeMirror and before the workbench's script (a CodeMirror mode),
 - hubfile.workbench.content(hubfile): fields added to /workbench-content.
 
 On the page, the workbench script sends workbench:loading, workbench:content
-and workbench:panel-toggled events for the side panels to follow.
+and workbench:panel-toggled events for the side panels to follow. A link
+marked data-workbench-href="<field>" follows that field of the open file's
+workbench content, and hides when the file has none; an element marked
+data-workbench-format="<format>", and an export entry, hide on a file whose
+file_urls have no such format.
 """
 
 from flask import g, render_template, url_for
 from markupsafe import Markup
 
-from splent_framework.hooks.template_hooks import register_template_hook
+from splent_framework.hooks.template_hooks import (
+    get_template_hooks,
+    register_template_hook,
+)
 from splent_framework.managers.security_headers_manager import csp_nonce
+
+
+def file_view(hubfile) -> dict:
+    """How the workbench shows ``hubfile``: as plain text under the label of
+    its type, or as the features that know it say
+    (hubfile.workbench.file_view)."""
+    from splent_io.splent_feature_hubfile.artifacts import get_type, type_of
+
+    kind = get_type(type_of(hubfile))
+    label = kind.label if kind else "file"
+    view = {"mode": None, "logo": None, "label": label[:1].upper() + label[1:]}
+    for hook in get_template_hooks("hubfile.workbench.file_view"):
+        view.update(hook(hubfile) or {})
+    return view
 
 
 def _context(dataset):
@@ -44,7 +77,7 @@ def _context(dataset):
         "dataset": dataset,
         "hubfiles": hubfiles,
         "selected_file": selected,
-        "uvl_content": None,
+        "file_view": file_view,
     }
 
 

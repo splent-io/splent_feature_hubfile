@@ -3,7 +3,7 @@
 hubfile-created is sent once a new file of a dataset is stored, its row
 written and its content at its key (HubfileService.store_file and
 store_staged), with ``hubfile_id`` and ``path``, where it can be read on this
-machine: the domain features (flamapy's conversions, factlabel's metrics)
+machine: the domain features (uvl's conversions, factlabel's metrics)
 subscribe and do their processing, after the commit, and the hub never
 imports them.
 

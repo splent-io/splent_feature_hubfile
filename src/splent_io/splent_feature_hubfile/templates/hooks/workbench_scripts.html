@@ -1,7 +1,10 @@
 {# Scripts and styles of the file workbench (dataset.view.scripts).
 
    CodeMirror 5.65.16 (MIT) ships with the feature in assets/vendor/npm,
-   with its licence, so the page asks no other site for it. #}
+   with its licence, so the page asks no other site for it. A feature that
+   knows a kind of file adds its mode, and what its buttons need, through
+   hubfile.workbench.scripts, drawn after CodeMirror and before the
+   workbench's own script (uvl's mode of UVL). #}
 {% if hubfiles|length > 0 %}
 {% set codemirror = 'npm/codemirror/' %}
 <link rel="stylesheet" href="{{ url_for('hubfile.assets', subfolder='vendor', filename=codemirror ~ 'lib/codemirror.css') }}">
@@ -32,27 +35,6 @@
     .panel-header-title { font-weight: 600; font-size: 0.95rem; }
     .panel-header-actions { flex-wrap: wrap; }
 
-    /* LaTeX export option buttons — btn-outline-primary flips to a solid blue
-       background on hover/focus/active, but the heading, muted description and
-       icon inside keep their own fixed colors (text-primary/text-muted), so they
-       become nearly invisible against the blue fill. Force them to white. */
-    .latex-export-option:hover,
-    .latex-export-option:focus,
-    .latex-export-option:active {
-        color: #fff;
-    }
-    .latex-export-option:hover h6,
-    .latex-export-option:hover p,
-    .latex-export-option:hover svg,
-    .latex-export-option:focus h6,
-    .latex-export-option:focus p,
-    .latex-export-option:focus svg,
-    .latex-export-option:active h6,
-    .latex-export-option:active p,
-    .latex-export-option:active svg {
-        color: #fff !important;
-    }
-
     /* Dataset file tree (folder structure) */
     .dataset-file-tree { max-height: 320px; overflow-y: auto; }
     .dataset-file-tree ul { list-style: none; margin: 0; padding: 0; }
@@ -75,7 +57,7 @@
     .dataset-file-tree .tree-folder.collapsed > .tree-children { display: none; }
     .dataset-file-tree .tree-size { margin-left: auto; padding-left: 0.5rem; font-size: 0.9em; opacity: 0.7; flex: 0 0 auto; }
 
-    /* Let the UVL editor breathe a bit more when FactLabel is collapsed.
+    /* Let the editor breathe a bit more when FactLabel is collapsed.
        The cap goes on .CodeMirror-scroll (not .CodeMirror) so that with
        `height: auto` + `viewportMargin: Infinity` the internal scroll
        viewport kicks in; putting max-height on .CodeMirror itself just
@@ -114,7 +96,7 @@
     }
     .CodeMirror pre.CodeMirror-line { tab-size: 2; -moz-tab-size: 2; }
 
-    /* Never wrap UVL lines — if a line is wider than the panel, the editor
+    /* Never wrap lines — if a line is wider than the panel, the editor
        scrolls horizontally. Explicit in case some future rule overrides
        CodeMirror's defaults. */
     .workbench-panels .CodeMirror-line,
@@ -135,20 +117,13 @@
     .CodeMirror-cursor { border-left: 1px solid #111827; }
     .CodeMirror-selected { background: #dbeafe !important; }
     .CodeMirror-activeline-background { background: rgba(147, 197, 253, 0.12); }
-    .cm-uvl-keyword { color: #1d4ed8; font-weight: 600; }
-    .cm-uvl-type    { color: #7c3aed; font-weight: 600; }
-    .cm-uvl-atom    { color: #0f766e; }
-    .cm-uvl-string  { color: #b91c1c; }
-    .cm-uvl-comment { color: #6b7280; font-style: italic; }
-    .cm-uvl-number  { color: #c2410c; }
-    .cm-uvl-op      { color: #334155; }
     .CodeMirror-foldmarker { color: #2563eb; text-shadow: none; }
 
     /* Hide Bootstrap's dropdown caret on icon-only export button (the icon
        itself communicates action; caret would look cramped in a 30×30 square). */
     .panel-header-actions .dropdown-toggle::after { display: none; }
 
-    /* Model picker — styled as a split pill "MODEL | file.uvl" so it reads as a browser, not a label.
+    /* Model picker — styled as a split pill "MODEL | file name" so it reads as a browser, not a label.
        The black tag + magnifier icon already communicates "clickable browser", so hide Bootstrap's
        default dropdown caret (it was bleeding into the tag's rounded corner as a weird black teardrop). */
     .model-picker-btn { min-height: 31px; width: 100%; }
@@ -214,38 +189,19 @@
     .uvl-skeleton { min-height: 360px; }
     .uvl-skeleton .skeleton-line { font-family: monospace; }
     .workbench-panels .CodeMirror.is-loading { visibility: hidden; }
-    /* Overlay the UVL skeleton on top of the (hidden) CodeMirror so the
+    /* Overlay the skeleton on top of the (hidden) CodeMirror so the
        panel doesn't double its height while the file is loading. */
     .panel-section[data-panel-key="uvl"] .panel-body { min-height: 360px; }
     .panel-section[data-panel-key="uvl"] #uvlSkeleton {
         position: absolute; inset: 0; z-index: 2;
     }
-
-    /* The LaTeX code of the view dialog */
-    .workbench-code-block {
-        max-height: 400px; overflow-y: auto; font-size: 0.85rem;
-        font-family: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
-    }
 </style>
 
-<script nonce="{{ csp_nonce() }}">
-(function defineUvlMode() {
-    if (!window.CodeMirror || !CodeMirror.defineSimpleMode) return;
-    CodeMirror.defineSimpleMode("uvl", {
-        start: [
-            { regex: /\/\/.*/, token: "uvl-comment" },
-            { regex: /"(?:[^\\"]|\\.)*"?/, token: "uvl-string" },
-            { regex: /\b(?:features|constraints|include|namespace|imports|as)\b/, token: "uvl-keyword" },
-            { regex: /\b(?:mandatory|optional|alternative|or|cardinality)\b/, token: "uvl-type" },
-            { regex: /\b(?:Boolean|Integer|Real|String)\b/, token: "uvl-type" },
-            { regex: /\b(?:true|false)\b/, token: "uvl-atom" },
-            { regex: /\b\d+(?:\.\d+)?\b/, token: "uvl-number" },
-            { regex: /(?:=>|<=>|==|!=|<=|>=|&&|\|\||!|=|\+|-|\*|\/|<|>)/, token: "uvl-op" }
-        ],
-        meta: { lineComment: "//" }
-    });
-})();
+{# What the features that know a kind of file add: its CodeMirror mode, its
+   colours, the script of its buttons. #}
+{% for hook in get_template_hooks("hubfile.workbench.scripts") %}{{ hook(dataset) | safe }}{% endfor %}
 
+<script nonce="{{ csp_nonce() }}">
 // ---------- Static workbench state ----------
 const WORKBENCH = window.WORKBENCH = {
     datasetId: {{ dataset.id }},
@@ -260,13 +216,14 @@ const WORKBENCH = window.WORKBENCH = {
             doiViewUrl: {% if dataset.ds_meta_data.dataset_doi %}{{ url_for('hubfile.view_uvl_with_doi', doi=dataset.ds_meta_data.dataset_doi, filename=f.name) | tojson }}{% else %}null{% endif %},
             unsyncViewUrl: {% if not dataset.ds_meta_data.dataset_doi %}{{ url_for('hubfile.view_unsynchronized_file', dataset_id=dataset.id, file_id=f.id) | tojson }}{% else %}null{% endif %},
             downloadUrl: {{ url_for('hubfile.download_file', file_id=f.id) | tojson }},
-            {# Export URLs: the UVL itself, plus what the domain features add
-               (flamapy: glencoe, dimacs, splot) through hubfile.workbench.file_urls. #}
-            {% set export_urls = {'uvl': url_for('hubfile.download_file', file_id=f.id)} %}
+            {# How it is shown: its CodeMirror mode, the logo and the name of
+               its format (hubfile.workbench.file_view). #}
+            view: {{ file_view(f) | tojson }},
+            {# Export URLs: the file itself, plus what the domain features add
+               (uvl: glencoe, dimacs, splot, latex) through hubfile.workbench.file_urls. #}
+            {% set export_urls = {'file': url_for('hubfile.download_file', file_id=f.id)} %}
             {% for hook in get_template_hooks("hubfile.workbench.file_urls") %}{% set _ = export_urls.update(hook(f) or {}) %}{% endfor %}
-            exportUrls: {{ export_urls | tojson }},
-            latexUrl: {{ url_for('hubfile.to_latex_content', file_id=f.id) | tojson }},
-            latexZipUrl: {{ url_for('hubfile.to_latex_zip', file_id=f.id) | tojson }}
+            exportUrls: {{ export_urls | tojson }}
         }{% if not loop.last %},{% endif %}
         {% endfor %}
     ],
@@ -283,6 +240,7 @@ function icon(name, size, extraClass) {
     return feather.icons[name].toSvg(attrs);
 }
 
+// The editor's instance keeps uvlhub's name, as the panel's ids do.
 let uvlEditorInstance = null;
 let currentFileId = WORKBENCH.initialFileId;
 // For the side panels of the domain features.
@@ -306,14 +264,21 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 // ---------- Editor ----------
-const UVL_PLAIN_THRESHOLD_BYTES = 1024 * 1024; // 1 MB: above this, skip syntax highlighting
+const PLAIN_THRESHOLD_BYTES = 1024 * 1024; // 1 MB: above this, skip syntax highlighting
+
+// The CodeMirror mode of a file, from how its feature shows it (view.mode),
+// when CodeMirror knows that mode; plain text otherwise.
+function modeOf(model) {
+    const mode = model && model.view ? model.view.mode : null;
+    return mode && window.CodeMirror && CodeMirror.modes[mode] ? mode : null;
+}
 
 function initUvlEditor() {
     const ta = document.getElementById('uvlEditor');
     if (!ta || !window.CodeMirror) return;
     ta.classList.remove('d-none');
     uvlEditorInstance = CodeMirror.fromTextArea(ta, {
-        mode: "uvl",
+        mode: modeOf(findModel(currentFileId)),
         lineNumbers: true,
         readOnly: true,
         tabSize: 2,
@@ -327,13 +292,13 @@ function initUvlEditor() {
     if (currentFileId) setUvlLoading(true);
 }
 
-function applyUvlContent(text) {
+function applyUvlContent(text, model) {
     if (!uvlEditorInstance) {
         setUvlLoading(false);
         return;
     }
-    const big = (text || '').length > UVL_PLAIN_THRESHOLD_BYTES;
-    uvlEditorInstance.setOption('mode', big ? null : 'uvl');
+    const big = (text || '').length > PLAIN_THRESHOLD_BYTES;
+    uvlEditorInstance.setOption('mode', big ? null : modeOf(model));
     // Defer setValue so the loading skeleton paints first; CodeMirror's
     // setValue can block the main thread for several seconds on large files.
     setTimeout(() => {
@@ -350,7 +315,7 @@ function applyUvlContent(text) {
 
 // ---------- Panel collapsing ----------
 function initPanelToggles() {
-    // Every panel on the page (the UVL one, and whatever side panel a domain
+    // Every panel on the page (the file's, and whatever side panel a domain
     // feature added) can be collapsed; the state is remembered per panel.
     const keys = [...document.querySelectorAll('.panel-section[data-panel-key]')].map(el => el.dataset.panelKey);
     keys.forEach(key => {
@@ -389,7 +354,7 @@ function setPanelCollapsed(key, collapsed, opts) {
     if (!collapsed && key === 'uvl' && uvlEditorInstance) {
         setTimeout(() => uvlEditorInstance.refresh(), 0);
     } else if (key !== 'uvl' && uvlEditorInstance) {
-        // UVL gains or loses breathing room; let CodeMirror remeasure.
+        // The file's panel gains or loses breathing room; let CodeMirror remeasure.
         setTimeout(() => uvlEditorInstance.refresh(), 0);
     }
     // The panel's owner re-renders it when it opens again.
@@ -583,56 +548,6 @@ function initActionButtons() {
         if (url) window.location.href = url;
     });
 
-    document.getElementById('latexCopyButton').addEventListener('click', () => {
-        const codeEl = document.getElementById('latexCodeBlock').querySelector('code');
-        const content = codeEl.textContent;
-        navigator.clipboard.writeText(content).then(() => {
-            const btn = document.getElementById('latexCopyButton');
-            const originalTitle = btn.getAttribute('data-bs-original-title') || btn.getAttribute('title') || 'Copy to clipboard';
-            const tooltip = bootstrap.Tooltip.getOrCreateInstance(btn);
-            tooltip.setContent({ '.tooltip-inner': 'Copied!' });
-            tooltip.show();
-            setTimeout(() => {
-                tooltip.hide();
-                tooltip.setContent({ '.tooltip-inner': originalTitle });
-            }, 1500);
-        }).catch(() => alert('Failed to copy'));
-    });
-
-    document.getElementById('workbench-export-latex').addEventListener('click', (e) => {
-        const model = findModel(currentFileId);
-        if (!model || !model.latexUrl) return;
-
-        const modal = new bootstrap.Modal(document.getElementById('latexExportModal'));
-        modal.show();
-
-        document.getElementById('latexExportViewOption').onclick = () => {
-            fetch(model.latexUrl)
-                .then(r => r.json().then(data => {
-                    // A file that cannot be read answers 500 and no content.
-                    if (!r.ok || typeof data.content !== 'string') {
-                        throw new Error(data.error || `HTTP ${r.status}`);
-                    }
-                    return data;
-                }))
-                .then(data => {
-                    modal.hide();
-                    const viewModal = new bootstrap.Modal(document.getElementById('latexViewModal'));
-                    document.getElementById('latexCodeBlock').querySelector('code').textContent = '\n' + data.content;
-                    viewModal.show();
-                })
-                .catch(err => {
-                    console.error('Error fetching LaTeX content:', err);
-                    alert(`Error loading LaTeX content: ${err.message}`);
-                });
-        };
-
-        document.getElementById('latexExportDownloadOption').onclick = () => {
-            window.location.href = model.latexZipUrl;
-            modal.hide();
-        };
-    });
-
 }
 
 // ---------- Copy feedback ----------
@@ -671,6 +586,7 @@ function applyFileUi(model) {
     const sizeEl = document.getElementById('workbench-uvl-size');
     if (sizeEl) sizeEl.textContent = model.sizeHuman;
     document.title = `${model.name} · ${WORKBENCH.datasetTitle}`;
+    applyView(model);
 
     const treeEl = document.getElementById('file-tree');
     if (treeEl) {
@@ -678,6 +594,33 @@ function applyFileUi(model) {
         const row = treeEl.querySelector(`.tree-file[data-file-id="${model.id}"]`);
         if (row) { row.classList.add('current'); row.scrollIntoView({ block: 'nearest' }); }
     }
+}
+
+// The logo and the name of the open file's format, and the exports and the
+// buttons bound to a format (data-workbench-format), each shown only on a
+// file that has it among its export URLs (hubfile.workbench.file_urls).
+function applyView(model) {
+    const view = model.view || {};
+    const logo = document.getElementById('workbench-file-logo');
+    const label = document.getElementById('workbench-file-label');
+    if (logo) {
+        if (view.logo) logo.src = view.logo;
+        logo.alt = view.label || '';
+        logo.classList.toggle('d-none', !view.logo);
+    }
+    if (label) {
+        label.textContent = view.label || '';
+        label.classList.toggle('d-none', Boolean(view.logo));
+    }
+    const fileExport = document.getElementById('workbench-export-file');
+    if (fileExport) fileExport.textContent = view.label || 'File';
+    const urls = model.exportUrls || {};
+    document.querySelectorAll('#workbench-export-menu [data-export]').forEach(a => {
+        (a.closest('li') || a).classList.toggle('d-none', !urls[a.dataset.export]);
+    });
+    document.querySelectorAll('[data-workbench-format]').forEach(el => {
+        el.classList.toggle('d-none', !urls[el.dataset.workbenchFormat]);
+    });
 }
 
 function fetchAndApplyContent(fileId) {
@@ -688,17 +631,19 @@ function fetchAndApplyContent(fileId) {
     fetch(url, { credentials: 'same-origin' })
         .then(r => r.ok ? r.json() : Promise.reject(r.status))
         .then(data => {
-            applyUvlContent(data.uvl || '');
-            // Links the domain features put in the panels follow the model.
+            applyUvlContent(data.content || '', findModel(fileId));
+            // Links the domain features put in the panels follow the file,
+            // and a file without the field they read has none.
             document.querySelectorAll('[data-workbench-href]').forEach(a => {
                 const target = data[a.dataset.workbenchHref];
                 if (target) a.href = target;
+                a.classList.toggle('d-none', !target);
             });
             document.dispatchEvent(new CustomEvent('workbench:content', { detail: { fileId, data } }));
         })
         .catch(err => {
             console.error('workbench fetch error', err);
-            applyUvlContent(`[Error loading model: ${err}]`);
+            applyUvlContent(`[Error loading file: ${err}]`, null);
             document.dispatchEvent(new CustomEvent('workbench:content', { detail: { fileId, data: null, error: err } }));
         });
 }
@@ -727,10 +672,10 @@ window.addEventListener('popstate', (e) => {
 });
 
 // ---------- Tooltips ----------
-// Only the workbench's own: its panels and its LaTeX dialogs. The shell
-// starts those of the rest of the page, and whichever runs first, the
-// other finds the instance and leaves it.
-const WORKBENCH_TOOLTIP_ROOTS = '.workbench-panels, #latexExportModal, #latexViewModal';
+// Only the workbench's own: its panels and the dialogs the domain features
+// add (data-workbench-dialog). The shell starts those of the rest of the
+// page, and whichever runs first, the other finds the instance and leaves it.
+const WORKBENCH_TOOLTIP_ROOTS = '.workbench-panels, [data-workbench-dialog]';
 
 function initTooltips() {
     document.querySelectorAll(WORKBENCH_TOOLTIP_ROOTS).forEach(root => {

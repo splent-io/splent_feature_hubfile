@@ -21,7 +21,7 @@ under a path built by hand:
 
 ```text
 datasets/<dataset_id>/src/<hubfile_id>               a file of a dataset
-datasets/<dataset_id>/derived/<hubfile_id>/<format>  what is derived from it (flamapy)
+datasets/<dataset_id>/derived/<hubfile_id>/<format>  what is derived from it (uvl)
 uploads/<upload_id>/<staged_id>                      a file staged for an upload
 tmp/<stamp>-<token>/                                 temporaries, swept once they expire
 trash/<stamp>_dataset_<dataset_id>/                  what a deletion took (DL-2)
@@ -46,7 +46,7 @@ ends, `send` redirects or streams. Nothing is written over: a file is
 written next to its key and renamed onto it, and a file of the store itself
 (a staged upload, what a ZIP unpacked to, a mirror of the old layout) is
 linked to its key rather than copied, so a hard link never changes the copy
-it came from. A reader that needs a path (flamapy, factlabel) gets one with
+it came from. A reader that needs a path (uvl, factlabel) gets one with
 the file's extension, a link to the content.
 
 Inside a transaction a file is placed at its key at once, and the
@@ -171,16 +171,16 @@ An account that goes takes its uploads with it.
 feature that knows it, and names the configuration keys of its extensions
 (whatever their case) and of its largest file:
 
-- `uvl`, featuremodel's UVL model (`UVL_EXTENSIONS`, `UVL_MAX_SIZE`), with
-  flamapy's syntax check and its derived formats;
+- `uvl`, the UVL model of the uvl feature (`UVL_EXTENSIONS`,
+  `UVL_MAX_SIZE`), with its syntax check and its derived formats;
 - `file`, any file, this feature's own (`HUBFILE_FILE_EXTENSIONS`,
   `HUBFILE_FILE_MAX_SIZE`), which takes nothing until a product names its
   extensions, `["*"]` for any file: what a hub without the UVL layer uses.
 
 `register_ingest_validator(type, fn)` adds a check, `fn(path, name)`
 answering what is wrong with the file; `register_ingest_handler(type, fn)`
-runs as a file of the type joins a dataset (featuremodel gives a UVL model
-its feature model); `register_derived_format(name, extension, type)` names
+runs as a file of the type joins a dataset (uvl gives a UVL model its
+feature model); `register_derived_format(name, extension, type)` names
 what a feature derives from each file of the type, so an archive of a
 dataset carries it. A file every check takes is stored; one refused by any
 is not, wherever it comes from: the zone, a ZIP, GitHub, an import, the
@@ -211,10 +211,10 @@ feature fills them from `hooks.py`.
 
 | Slot | What goes in |
 |------|--------------|
-| `dataset.form.upload` | The upload zone of the upload form: a Dropzone that stages each file in its upload as it is dropped, and the import from a GitHub repository, with the files dataset's import from a URL staged and the upload they are in |
+| `dataset.form.upload` | The upload zone of the upload form: a Dropzone that stages each file in its upload as it is dropped, and the import from a GitHub repository, with the files an import from a URL (uvl's) staged and the upload they are in |
 | `dataset.form.scripts` | The bundle of the upload zone, ahead of dataset's own on the upload and edit form |
 | `dataset.view.meta` | The file tree of the dataset page |
-| `dataset.view.workbench` | The model picker, the UVL panel and its exports |
+| `dataset.view.workbench` | The file picker, the panel that shows the open file and its exports |
 | `dataset.view.scripts` | CodeMirror and the workbench's script |
 
 The upload zone is the provider of dataset's upload contract
@@ -229,6 +229,44 @@ and dataset never names it. The zone needs the dataset release that opens
 `dataset.form.upload` and defines the contract: with an earlier one the
 upload step draws no zone.
 
+A file type may check a file in the browser too, before the server checks
+it again: the feature that knows the type registers a function of the
+file's text, which throws what is wrong, in `window.SPLENT.hubfile.fileChecks`
+under the type's name (uvl checks the syntax of a UVL model). The zone asks
+for it when a file comes, and shows "Valid syntax" or the error on the file.
+
+## The file workbench
+
+The workbench of the dataset page shows any file as text, in a read-only
+CodeMirror, with a picker, the folders of the dataset, a copy button and an
+export menu with the file itself. Whatever a kind of file adds comes from
+the feature that knows it, through these slots (`hooks.py`), so the hub
+imports none of them:
+
+| Slot | What goes in |
+|------|--------------|
+| `hubfile.workbench.file_view(hubfile)` | How a file is shown: `{"mode", "logo", "label"}`, its CodeMirror mode, the logo of the panel's header and the name of its format. A file no feature knows is plain text under its type's label |
+| `hubfile.workbench.export_items(selected_file)` | Entries of the export menu (uvl: Glencoe, DIMACS, SPLOT) |
+| `hubfile.workbench.file_urls(hubfile)` | `{format: url}` for those entries, and for any button marked `data-workbench-format` (uvl: `latex`) |
+| `hubfile.workbench.actions(selected_file)` | Buttons of the panel's header (uvl: "Export to LaTeX", "Open with Flamapy IDE") |
+| `hubfile.workbench.uvl_actions(selected_file)` | The same, under the name flamapy 0.3 filled. Deprecated: it goes in the next minor |
+| `hubfile.workbench.side_panel(selected_file)` | A panel beside the file's (factlabel's FM Fact Label) |
+| `hubfile.workbench.dialogs(selected_file)` | The dialogs those buttons open (uvl's LaTeX export) |
+| `hubfile.workbench.scripts(dataset)` | Scripts and styles after CodeMirror and before the workbench's script (uvl's CodeMirror mode) |
+| `hubfile.workbench.content(hubfile)` | Fields added to `/hubfiles/<id>/workbench-content` (uvl: `ide_url`) |
+
+As a file is picked, the panel takes its mode, logo and label, an export
+entry or a `data-workbench-format` button shows only when the file has
+that format among its URLs, and a link marked `data-workbench-href="<field>"`
+follows that field of the file's workbench content and hides when it has
+none. `/hubfiles/<id>/workbench-content` answers the file's text as
+`content` (`uvl` up to 0.5).
+
+The LaTeX export, the UVL logo and mode and the "Open with Flamapy IDE"
+link were this feature's and flamapy's up to hubfile 0.5: they are the uvl
+feature's now, with uvlhighlight, uvl-parser and antlr4, and uvlhub's sample
+models and their seeder.
+
 ## Third-party files
 
 They ship in `assets/vendor`, each with its licence, which the wheel
@@ -237,15 +275,7 @@ carries too (`MANIFEST.in`).
 | Files | Version | Licence | Used by |
 |-------|---------|---------|---------|
 | `npm/dropzone` | 5.9.3 | MIT | The upload zone, from the bundle |
-| `npm/uvl-parser`, `npm/antlr4` | 0.5.0, 4.13.2 | LGPL-3.0, BSD-3-Clause | The syntax check of a dropped .uvl, from the bundle |
-| `npm/codemirror` | 5.65.16 | MIT | The UVL panel of the workbench |
-| `uvlhighlight` | 1.3 | LPPL-1.3c | The LaTeX export's ZIP, so its .tex compiles. A missing package is a 500, not a ZIP that does not compile |
-| `uvl/uvl_logo.svg` | | See below | The header of the UVL panel |
-
-The UVL logo is the one uvlhub drew from its own static folder. It comes
-with no licence statement, and uvlhub's repository declares none, so it is
-shipped as the Universal Variability Language's mark, to name the language
-in the panel, and its terms are still to be confirmed with the UVL authors.
+| `npm/codemirror` | 5.65.16 | MIT | The panel of the workbench |
 
 ## Develop
 

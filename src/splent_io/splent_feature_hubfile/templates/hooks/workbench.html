@@ -1,10 +1,13 @@
-{# The file workbench of the dataset page: model picker, UVL panel, exports.
-   Rendered by splent_feature_hubfile into dataset.view.workbench.
+{# The file workbench of the dataset page: file picker, the panel that shows
+   the open file, exports. Rendered by splent_feature_hubfile into
+   dataset.view.workbench. How a kind of file is shown, and what can be done
+   with it, comes from the features that know it (hooks.py).
 
    The icons are feather's, as <i data-feather> the shell's feather.replace()
    draws once the page is parsed; what the workbench's script builds later
    draws its own (workbench_scripts.html). #}
 {% set side_panel %}{% for hook in get_template_hooks("hubfile.workbench.side_panel") %}{{ hook(selected_file) | safe }}{% endfor %}{% endset %}
+{% set view = file_view(selected_file) if selected_file else {"logo": none, "label": "File"} %}
 <div class="col-lg-9 col-md-12 workbench-panels">
 
 {# Toolbar strip #}
@@ -58,9 +61,12 @@
     </div>
 </div>
 
-{# Side-by-side panels: UVL (primary, wider) left, FactLabel right.
-   Collapses to a stack below the lg breakpoint. #}
+{# Side-by-side panels: the file's (primary, wider) left, a side panel
+   (factlabel's) right. Collapses to a stack below the lg breakpoint. #}
 <div class="row g-3 workbench-panels-grid align-items-start">
+    {# The ids and classes keep the names uvlhub's workbench gave them
+       (uvlEditor, workbench-uvl-row, the "uvl" panel key): factlabel's panel,
+       its tests and the e2e tests go by them. #}
     <div class="{{ 'col-lg-7' if side_panel | trim else 'col-lg-12' }} col-12 workbench-uvl-row" data-panel-col="uvl">
         <div class="card panel-section" data-panel-key="uvl">
             <div class="card-header py-2 px-3 panel-header">
@@ -73,17 +79,18 @@
                             aria-label="Collapse / expand">
                         <i data-feather="chevron-down" class="panel-toggle-icon" aria-hidden="true"></i>
                     </button>
-                    {# The logo of the Universal Variability Language, shipped with
-                       the feature (assets/vendor/uvl). #}
-                    <img src="{{ url_for('hubfile.assets', subfolder='vendor', filename='uvl/uvl_logo.svg') }}"
-                         alt="UVL" class="panel-header-logo" height="30" />
+                    {# The format of the open file: the logo the feature that
+                       knows it gives (uvl's UVL logo), else its name. #}
+                    <img id="workbench-file-logo"{% if view.logo %} src="{{ view.logo }}"{% endif %}
+                         alt="{{ view.label }}" class="panel-header-logo{% if not view.logo %} d-none{% endif %}" height="30" />
+                    <span id="workbench-file-label" class="panel-header-title text-nowrap{% if view.logo %} d-none{% endif %}">{{ view.label }}</span>
                     <span class="text-muted small text-nowrap" id="workbench-uvl-size">
                         {% if selected_file %}{{ selected_file.get_formatted_size() }}{% endif %}
                     </span>
                 </div>
                 <div class="d-flex align-items-center gap-2 panel-header-actions flex-wrap">
                     <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-copy-uvl"
-                            data-bs-toggle="tooltip" title="Copy UVL to clipboard" aria-label="Copy UVL to clipboard">
+                            data-bs-toggle="tooltip" title="Copy to clipboard" aria-label="Copy to clipboard">
                         <i data-feather="copy" aria-hidden="true"></i>
                     </button>
                     <div class="dropdown">
@@ -92,25 +99,23 @@
                             <i data-feather="download" aria-hidden="true"></i>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end" id="workbench-export-menu">
-                            <li><a class="dropdown-item" href="#" data-export="uvl">UVL</a></li>
-                            {# Other formats (flamapy: Glencoe, DIMACS, SPLOT). #}
+                            {# The file itself, named by its format. #}
+                            <li><a class="dropdown-item" href="#" data-export="file" id="workbench-export-file">{{ view.label }}</a></li>
+                            {# What is derived from it (uvl: Glencoe, DIMACS, SPLOT). #}
                             {% for hook in get_template_hooks("hubfile.workbench.export_items") %}{{ hook(selected_file) | safe }}{% endfor %}
                         </ul>
                     </div>
-                    <button type="button" class="btn btn-sm btn-light" id="workbench-export-latex"
-                            data-bs-toggle="tooltip" title="Export to LaTeX">
-                        <span class="small fw-semibold" style="font-family: serif; letter-spacing: 0.05em;">L<span style="font-size: 0.75em; vertical-align: 0.15em; margin: 0 -0.1em;">A</span>T<span style="font-size: 0.75em; vertical-align: -0.2em; margin: 0 -0.1em;">E</span>X</span>
-                    </button>
 
-
-                    {# More actions on the model (flamapy: "Open with Flamapy IDE"). A link
-                       marked data-workbench-href="<field>" is pointed at that field of
-                       the file's workbench content each time a model is selected. #}
+                    {# More actions on the file (uvl: "Export to LaTeX", "Open with
+                       Flamapy IDE"). A link marked data-workbench-href="<field>" is
+                       pointed at that field of the file's workbench content each
+                       time a file is selected, and hides when it has none. #}
+                    {% for hook in get_template_hooks("hubfile.workbench.actions") %}{{ hook(selected_file) | safe }}{% endfor %}
                     {% for hook in get_template_hooks("hubfile.workbench.uvl_actions") %}{{ hook(selected_file) | safe }}{% endfor %}
                 </div>
             </div>
             <div class="card-body p-0 panel-body position-relative">
-                <textarea id="uvlEditor" class="d-none">{% if uvl_content %}{{ uvl_content }}{% endif %}</textarea>
+                <textarea id="uvlEditor" class="d-none"></textarea>
                 <div id="uvlSkeleton" class="uvl-skeleton {% if not selected_file %}d-none {% endif %}p-4">
                     <span class="skeleton skeleton-line" style="width: 25%;"></span>
                     <span class="skeleton skeleton-line" style="width: 55%; margin-left: 1rem;"></span>
@@ -126,71 +131,11 @@
         </div>
     </div>
 
-    {# A panel beside the UVL one (factlabel's FM Fact Label). Without any,
-       the UVL panel takes the whole width. #}
+    {# A panel beside the file's (factlabel's FM Fact Label). Without any,
+       the file's panel takes the whole width. #}
     {{ side_panel }}
 </div>{# /row workbench-panels-grid #}
 </div>{# /col-lg-9 workbench-panels #}
 
-{# ---------- LaTeX Export Modal ---------- #}
-<div class="modal fade" id="latexExportModal" tabindex="-1" aria-labelledby="latexExportModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content shadow-lg">
-            <div class="modal-header border-0 pb-0">
-                <h5 class="fw-bold mb-0" id="latexExportModalLabel">Export to LaTeX</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body pt-3">
-                <p class="text-muted mb-4">Choose how you want to export your LaTeX file:</p>
-                <div class="d-grid gap-2">
-                    <button type="button" class="btn btn-outline-primary text-start p-3 latex-export-option" id="latexExportViewOption">
-                        <div class="d-flex align-items-start gap-3">
-                            <i data-feather="eye" class="text-primary mt-1" aria-hidden="true"></i>
-                            <div class="flex-grow-1">
-                                <h6 class="fw-bold mb-1">View & Copy</h6>
-                                <p class="text-muted small mb-0">See the .tex file in your browser and copy it to paste anywhere</p>
-                            </div>
-                        </div>
-                    </button>
-                    <button type="button" class="btn btn-outline-primary text-start p-3 latex-export-option" id="latexExportDownloadOption">
-                        <div class="d-flex align-items-start gap-3">
-                            <i data-feather="download" class="text-primary mt-1" aria-hidden="true"></i>
-                            <div class="flex-grow-1">
-                                <h6 class="fw-bold mb-1">Download ZIP</h6>
-                                <p class="text-muted small mb-0">.tex file + uvlhighlight package & documentation</p>
-                            </div>
-                        </div>
-                    </button>
-                </div>
-            </div>
-            <div class="modal-footer border-0 pt-0">
-                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-{# ---------- LaTeX View Modal ---------- #}
-<div class="modal fade" id="latexViewModal" tabindex="-1" aria-labelledby="latexViewModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content shadow-lg">
-            <div class="modal-header border-0 pb-0">
-                <h5 class="fw-bold mb-0" id="latexViewModalLabel">LaTeX Code</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body pt-3">
-                <div class="position-relative">
-                    <pre id="latexCodeBlock" class="bg-light p-3 rounded workbench-code-block"><code></code></pre>
-                    <button type="button" class="btn btn-sm btn-light position-absolute top-0 end-0 m-2" id="latexCopyButton"
-                            data-bs-toggle="tooltip" title="Copy to clipboard" aria-label="Copy to clipboard">
-                        <i data-feather="copy" aria-hidden="true"></i>
-                    </button>
-                </div>
-            </div>
-            <div class="modal-footer border-0 pt-0">
-                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
-            </div>
-        </div>
-    </div>
-</div>
-
+{# The dialogs the actions open (uvl's LaTeX export). #}
+{% for hook in get_template_hooks("hubfile.workbench.dialogs") %}{{ hook(selected_file) | safe }}{% endfor %}

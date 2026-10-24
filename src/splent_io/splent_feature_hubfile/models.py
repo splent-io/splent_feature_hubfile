@@ -13,8 +13,8 @@ logger = logging.getLogger(__name__)
 class Hubfile(db.Model):
     """A file of a dataset. Same table as uvlhub's.
 
-    uvlhub's ``feature_model_id`` is not declared here: the featuremodel
-    feature, stacked on top, adds it (one feature model per UVL file).
+    uvlhub's ``feature_model_id`` is not declared here: the uvl feature,
+    stacked on top, adds it (one feature model per UVL file).
     """
 
     __tablename__ = "hubfiles"

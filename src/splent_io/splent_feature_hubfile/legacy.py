@@ -1,8 +1,8 @@
 """The layout of hubfile 0.4 and earlier, and moving its files to their keys.
 
 hubfile 0.4 kept a file at a path made of its owner, its dataset and its
-place in the dataset, and what flamapy derives from it beside it, one folder
-per format::
+place in the dataset, and what flamapy (now uvl) derived from it beside it,
+one folder per format::
 
     user_<owner>/dataset_<id>/uvl/<directory_path>/<name>
     user_<owner>/dataset_<id>/<format>/<directory_path>/<stem>.<extension>

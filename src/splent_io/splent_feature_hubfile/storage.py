@@ -415,7 +415,7 @@ class StorageService:
 
     Registered as StorageService, the name dataset asks the service locator
     for: dataset cannot import this feature, which stands on it. The
-    features above (featuremodel, flamapy, factlabel) import it.
+    features above (uvl, factlabel) import it.
     """
 
     def __init__(self, backend: StorageBackend | None = None):
@@ -485,7 +485,7 @@ class StorageService:
 
     @contextmanager
     def local_file(self, hubfile):
-        """A path to read ``hubfile`` from, with the file's extension: flamapy
+        """A path to read ``hubfile`` from, with the file's extension: uvl
         and factlabel parse files by path, and some of their readers go by
         the extension, which a key does not carry. A link to the content,
         gone when the block ends."""

@@ -1,23 +1,23 @@
 """The kinds of file a hub takes, and what is checked as each one comes in
 (HF-5).
 
-A file type is registered by the feature that knows it: featuremodel
-registers "uvl", and this feature "file", any file, so a hub without the
-UVL layer takes files all the same. Each one says, by the configuration keys
+A file type is registered by the feature that knows it: uvl registers
+"uvl", and this feature "file", any file, so a hub without the UVL layer
+takes files all the same. Each one says, by the configuration keys
 it names, which extensions it takes (whatever their case) and how big a file
 of it may be, and the features that know more about it add to it:
 
 - ``register_ingest_validator(type, fn)``: ``fn(path, name)`` answers a list
-  of what is wrong with the file (empty when nothing is). flamapy checks a
-  UVL model's syntax. A file one of them refuses is not taken, wherever it
+  of what is wrong with the file (empty when nothing is). uvl checks a UVL
+  model's syntax. A file one of them refuses is not taken, wherever it
   comes from: the upload zone, a ZIP, GitHub, an import, the API, a
   replaced file or a new version (validate_on_ingest).
 - ``register_ingest_handler(type, fn)``: ``fn(hubfile)`` runs when a file of
-  the type joins a dataset, in the same transaction. featuremodel gives a
-  UVL model its feature model there.
+  the type joins a dataset, in the same transaction. uvl gives a UVL model
+  its feature model there.
 - ``register_derived_format(name, extension, type)``: what a feature derives
   from each file of the type, stored by the storage under the file's key
-  (flamapy's Glencoe, DIMACS and SPLOT exports), which a dataset's archive
+  (uvl's Glencoe, DIMACS and SPLOT exports), which a dataset's archive
   carries next to its files.
 
 A type whose extensions are empty takes nothing. The "file" type is off by

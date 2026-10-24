@@ -54,23 +54,6 @@ def test_the_workbench_loads_and_moves_between_models(browser):
     )
 
 
-def test_the_latex_export_shows_the_code(browser):
-    host = get_host_for_selenium_testing()
-    browser.get(f"{host}/doi/10.1234/dataset1/")
-    wait = WebDriverWait(browser, 20)
-    wait.until(lambda d: _editor_text(d))
-
-    _click(browser, browser.find_element(By.ID, "workbench-export-latex"))
-    wait.until(EC.visibility_of_element_located((By.ID, "latexExportModal")))
-    browser.find_element(By.ID, "latexExportViewOption").click()
-    wait.until(EC.visibility_of_element_located((By.ID, "latexViewModal")))
-
-    assert (
-        "\\usepackage{uvlhighlight}"
-        in browser.find_element(By.ID, "latexCodeBlock").text
-    )
-
-
 # Where an open menu sits against its toggle: right under it, or right over
 # it where Popper flips it for want of room below, and beside it. AdminKit's
 # opening animation of .dropdown-menu once beat Popper's placement, and the
@@ -173,10 +156,6 @@ def test_a_refused_file_holds_the_form_until_it_is_removed(browser, tmp_path):
 
     _attach(browser, model)
     wait.until(lambda d: _files(d) == [["pizza.uvl", "success"]])
-    wait.until(
-        lambda d: "Valid syntax"
-        in d.find_element(By.CSS_SELECTOR, "[data-hubfile-previews]").text
-    )
     assert next_button.is_enabled()
 
     _attach(browser, notes)

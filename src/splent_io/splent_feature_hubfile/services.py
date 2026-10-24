@@ -15,7 +15,6 @@ from werkzeug.utils import secure_filename
 
 from splent_io.splent_feature_auth.models import User
 from splent_io.splent_feature_dataset.models import DataSet
-from splent_io.splent_feature_dataset.uvl import is_uvl
 from splent_io.splent_feature_hubfile.config import zip_limits
 from splent_io.splent_feature_hubfile.models import (
     Hubfile,
@@ -72,7 +71,7 @@ class HubfileService(BaseService):
             directory_path (str): POSIX relative folder of the file in the
                 dataset ("" for the root).
             **columns: columns the features stacked on top add to Hubfile
-                (featuremodel passes ``feature_model_id``).
+                (uvl's ``feature_model_id``, say).
 
         Returns:
             Hubfile: The created instance.
@@ -100,8 +99,8 @@ class HubfileService(BaseService):
         The row is written first, for its id, and the content placed under
         the key that id gives (storage.py), so a rollback takes both away;
         with ``release_source`` the commit takes ``filepath`` away (it was
-        staged for this). The file type runs its handlers (featuremodel gives
-        a UVL model its feature model), and hubfile-created announces it.
+        staged for this). The file type runs its handlers (uvl gives a UVL
+        model its feature model), and hubfile-created announces it.
         """
         from splent_io.splent_feature_hubfile import artifacts
 
@@ -153,7 +152,7 @@ class HubfileService(BaseService):
 
     def _announce(self, hubfile: Hubfile) -> Hubfile:
         """The file type's handlers, then hubfile-created, once the content
-        is at its key: the domain features (flamapy, factlabel) read it."""
+        is at its key: the domain features (uvl, factlabel) read it."""
         from splent_io.splent_feature_hubfile import artifacts
 
         artifacts.run_ingest_handlers(hubfile)
@@ -232,7 +231,7 @@ class HubfileService(BaseService):
 
     def notify_changed(self, hubfile: Hubfile) -> None:
         """Re-run the domain processing for a file whose content was replaced,
-        as its creation did (fact label, flamapy transform)."""
+        as its creation did (uvl's formats, factlabel's label)."""
         hubfile_created.send(
             hubfile, hubfile_id=hubfile.id, path=StorageService().local_path(hubfile)
         )
@@ -307,7 +306,7 @@ class HubfileViewRecordService(BaseService):
 
 
 # Members smaller than this are never judged by how much they grow: a short
-# UVL file of repeated lines can compress a hundred times and be harmless.
+# text file of repeated lines can compress a hundred times and be harmless.
 RATIO_FLOOR = 1024 * 1024
 
 
@@ -317,9 +316,9 @@ class ZipLimitError(ValueError):
 
 class UploadIngestService:
     """
-    Prepare UVL files for processing:
+    Prepare the files of an upload for processing:
       - Extract zips safely.
-      - Collect every .uvl (from zips and loose).
+      - Collect every file the hub takes (from zips and loose).
       - Stage them, keeping the folder structure found inside each zip.
     """
 
@@ -443,11 +442,21 @@ class UploadIngestService:
 
     # -------- public -------- #
 
-    def prepare_uvls(self, temp_root: str) -> Tuple[str, List[str]]:
-        """Stage every uploaded UVL under ``_uvl_stage`` preserving the folder
-        structure found inside uploaded ZIPs. Loose (individually attached)
-        files land at the stage root."""
-        stage_dir = str(Path(temp_root) / "_uvl_stage")
+    def prepare_files(self, temp_root: str, takes=None) -> Tuple[str, List[str]]:
+        """Stage every uploaded file the hub takes under ``_stage``,
+        preserving the folder structure found inside uploaded ZIPs. Loose
+        (individually attached) files land at the stage root.
+
+        ``takes(name)`` says whether the hub takes a file; by default, when
+        one of its file types does (artifacts.py), whatever the case of the
+        extension (UV-2)."""
+        if takes is None:
+            from splent_io.splent_feature_hubfile import artifacts
+
+            def takes(name):
+                return artifacts.type_for(name) is not None
+
+        stage_dir = str(Path(temp_root) / "_stage")
         extract_root = str(Path(temp_root) / "_extracted_zips")
 
         # Previous cleanup.
@@ -466,10 +475,9 @@ class UploadIngestService:
         # (relative_dir, source_path) pairs.
         sources: List[Tuple[str, Path]] = []
 
-        # 1) Loose .uvl files sitting directly in temp_root -> dataset root,
-        # whatever the case of their extension (UV-2).
+        # 1) Loose files sitting directly in temp_root -> dataset root.
         for p in Path(temp_root).rglob("*"):
-            if not (p.is_file() and is_uvl(p.name)):
+            if not (p.is_file() and takes(p.name)):
                 continue
             if str(p).startswith(extract_root) or str(p).startswith(stage_dir):
                 continue
@@ -494,20 +502,20 @@ class UploadIngestService:
                 shutil.rmtree(extract_root, ignore_errors=True)
                 raise
 
-            zip_uvls = [p for p in subdir.rglob("*") if p.is_file() and is_uvl(p.name)]
+            zipped = [p for p in subdir.rglob("*") if p.is_file() and takes(p.name)]
             rel_dirs = [
                 self._sanitize_rel_dir(str(p.parent.relative_to(subdir)))
-                for p in zip_uvls
+                for p in zipped
             ]
             wrapper = self._strip_common_root(rel_dirs)
-            for p, rel_dir in zip(zip_uvls, rel_dirs):
+            for p, rel_dir in zip(zipped, rel_dirs):
                 if wrapper and (
                     rel_dir == wrapper or rel_dir.startswith(wrapper + "/")
                 ):
                     rel_dir = rel_dir[len(wrapper) :].lstrip("/")
                 sources.append((rel_dir, p))
             self.logger.info(
-                f"[INGEST] Extracted {zp}: {len(zip_uvls)} UVLs (wrapper={wrapper})"
+                f"[INGEST] Extracted {zp}: {len(zipped)} files (wrapper={wrapper})"
             )
 
         # 3) Deduplicate by (relative_path, hash) and stage keeping the folders.
@@ -536,10 +544,10 @@ class UploadIngestService:
 
         if not staged_paths:
             raise ValueError(
-                "No .uvl files were found after processing the uploaded zips and loose files."
+                "No file this hub takes was found in the uploaded zips and loose files."
             )
 
         self.logger.info(
-            f"[INGEST] UVLs in staging: {len(staged_paths)} (dir: {stage_dir})"
+            f"[INGEST] Files in staging: {len(staged_paths)} (dir: {stage_dir})"
         )
         return stage_dir, sorted(staged_paths)

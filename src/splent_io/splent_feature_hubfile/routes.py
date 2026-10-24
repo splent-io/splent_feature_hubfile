@@ -1,6 +1,4 @@
 import uuid as uuid_module
-from io import BytesIO
-from pathlib import Path
 
 import requests
 from flask import (
@@ -12,7 +10,6 @@ from flask import (
     redirect,
     render_template,
     request,
-    send_file,
     url_for,
 )
 from flask_login import current_user
@@ -48,7 +45,6 @@ def _render_dataset_with_file(dataset, selected_file):
         selected_file=selected_file,
         hubfiles=dataset.files(),
         dataset=dataset,
-        uvl_content=None,
     )
 
 
@@ -194,7 +190,7 @@ def upload_from_github():
             github_url = github_url[11:]
 
         # Construir URL raw de GitHub
-        # Formato: https://raw.githubusercontent.com/owner/repo/branch/path/file.uvl
+        # Formato: https://raw.githubusercontent.com/owner/repo/branch/path/file
         raw_url = f"https://raw.githubusercontent.com/{github_url}/{branch}/{file_path}"
         current_app.logger.info(f"Downloading from: {raw_url}")
 
@@ -438,9 +434,9 @@ def view_uvl_with_doi(doi, filename):
 @hubfile_bp.route("/hubfiles/raw/<int:file_id>/<path:filename>", methods=["GET"])
 def raw_uvl(file_id, filename):
     # CORS is opened for /hubfiles/raw/* in this feature's init_feature
-    # ({"origins": "*"}), which is what lets fmfactlabel.github.io and
-    # ide.flamapy.org fetch this endpoint cross-origin — same behaviour as
-    # GitHub's raw URLs.
+    # ({"origins": "*"}), which is what lets tools on other sites (the
+    # FactLabel web app, flamapyIDE) fetch this endpoint cross-origin — same
+    # behaviour as GitHub's raw URLs.
     selected_file = hubfile_service.get_or_404(file_id)
     _abort_unless_readable(selected_file)
 
@@ -468,7 +464,8 @@ def _abort_unless_readable(hubfile):
 
 @hubfile_bp.route("/hubfiles/<int:file_id>/workbench-content", methods=["GET"])
 def workbench_content(file_id):
-    """Return the UVL (and what the domain features add) for a single file.
+    """Return the text of a file (and what the domain features add) for the
+    workbench.
 
     Read by whoever may read the dataset (dataset's access policy), a 404
     for anyone else, as the HTML routes.
@@ -477,9 +474,9 @@ def workbench_content(file_id):
     _abort_unless_readable(selected_file)
 
     try:
-        uvl = StorageService().read_text(selected_file)
+        content = StorageService().read_text(selected_file)
     except Exception as e:
-        uvl = f"[Error reading file: {e}]"
+        content = f"[Error reading file: {e}]"
 
     user_cookie = hubfile_view_record_service.create_cookie(hubfile=selected_file)
     payload = {
@@ -487,112 +484,20 @@ def workbench_content(file_id):
         "name": selected_file.name,
         "size_bytes": selected_file.size,
         "size_human": selected_file.get_formatted_size(),
-        "uvl": uvl,
+        "content": content,
         "download_url": url_for("hubfile.download_file", file_id=selected_file.id),
         "raw_url": url_for(
             "hubfile.raw_uvl", file_id=selected_file.id, filename=selected_file.name
         ),
         "view_url": selected_file.get_url(),
     }
-    # The domain features add what they know about the file (flamapy the IDE
+    # The domain features add what they know about the file (uvl the IDE
     # link, factlabel its label) without the hub importing them.
     for hook in get_template_hooks("hubfile.workbench.content"):
         payload.update(hook(selected_file) or {})
     resp = make_response(jsonify(payload))
     resp.set_cookie("file_view_cookie", user_cookie)
     return resp
-
-
-# uvlhighlight, José Miguel Horcas' LaTeX package for UVL (LPPL-1.3c), which
-# the LaTeX ZIP carries so its .tex compiles. It ships with this feature,
-# with its LICENSE.txt, and is copied into the ZIP whole.
-UVLHIGHLIGHT_DIR = (
-    Path(__file__).resolve().parent / "assets" / "vendor" / "uvlhighlight"
-)
-
-
-def _generate_latex_content(file_id, include_document=False):
-    """Helper function to generate LaTeX content from UVL file."""
-    selected_file = hubfile_service.get_or_404(file_id)
-
-    try:
-        uvl_content = StorageService().read_text(selected_file)
-    except Exception as e:
-        current_app.logger.error(f"Error reading UVL file {file_id}: {e}")
-        return None
-
-    latex_content = r"\usepackage{uvlhighlight}" + "\n\n"
-
-    if include_document:
-        latex_content += r"\begin{document}" + "\n\n"
-
-    latex_content += r"\begin{lstlisting}[language=UVL]" + "\n"
-    latex_content += uvl_content
-    if not uvl_content.endswith("\n"):
-        latex_content += "\n"
-    latex_content += r"\end{lstlisting}" + "\n"
-
-    if include_document:
-        latex_content += "\n" + r"\end{document}" + "\n"
-
-    return latex_content
-
-
-@hubfile_bp.route("/hubfile/to_latex/<int:file_id>", methods=["GET"])
-def to_latex_content(file_id):
-    """Get LaTeX content as JSON (for displaying in modal)."""
-    selected_file = hubfile_service.get_or_404(file_id)
-    _abort_unless_readable(selected_file)
-
-    latex_content = _generate_latex_content(file_id, include_document=False)
-    if latex_content is None:
-        return jsonify({"error": "Could not read file"}), 500
-
-    tex_filename = selected_file.name.replace(".uvl", ".tex")
-
-    return jsonify({"content": latex_content, "filename": tex_filename}), 200
-
-
-@hubfile_bp.route("/hubfile/to_latex_zip/<int:file_id>", methods=["GET"])
-def to_latex_zip(file_id):
-    """Export UVL to LaTeX + package files as ZIP."""
-    import zipfile
-
-    selected_file = hubfile_service.get_or_404(file_id)
-    _abort_unless_readable(selected_file)
-    include_document = request.args.get("include_document", "false").lower() == "true"
-    latex_content = _generate_latex_content(file_id, include_document=include_document)
-    if latex_content is None:
-        return jsonify({"error": "Could not read file"}), 500
-    # Without the package the .tex does not compile: say so rather than
-    # hand over a ZIP that looks complete.
-    if not (UVLHIGHLIGHT_DIR / "uvlhighlight.sty").is_file():
-        current_app.logger.error("uvlhighlight is missing from %s", UVLHIGHLIGHT_DIR)
-        return jsonify({"error": "The uvlhighlight package is missing"}), 500
-
-    tex_filename = selected_file.name.replace(".uvl", ".tex")
-
-    # Crear ZIP con el .tex + archivos del paquete
-    zip_buffer = BytesIO()
-    with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
-        # Agregar el archivo .tex
-        zip_file.writestr(tex_filename, latex_content)
-
-        # The uvlhighlight package, under uvlhighlight/ in the ZIP
-        for file in sorted(UVLHIGHLIGHT_DIR.rglob("*")):
-            if file.is_file():
-                arcname = file.relative_to(UVLHIGHLIGHT_DIR.parent)
-                zip_file.writestr(arcname.as_posix(), file.read_bytes())
-
-    zip_buffer.seek(0)
-    zip_filename = selected_file.name.replace(".uvl", ".zip")
-
-    return send_file(
-        zip_buffer,
-        as_attachment=True,
-        download_name=zip_filename,
-        mimetype="application/zip",
-    )
 
 
 @hubfile_bp.route("/doi/<path:doi>/files/raw/<path:filename>", methods=["GET"])
