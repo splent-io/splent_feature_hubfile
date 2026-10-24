@@ -173,3 +173,22 @@ def test_what_is_derived_takes_the_stem_of_the_name():
     assert derived_name("model.uvl", ".json") == "model.json"
     assert derived_name("my.model.UVL", ".cnf") == "my.model.cnf"
     assert derived_name("model", ".splx") == "model.splx"
+
+
+def test_a_file_is_read_from_a_path_with_its_extension(tmp_path):
+    """The readers of flamapy and factlabel go by the extension, which a key
+    does not carry: the path they get carries it, a link to the content."""
+    service = StorageService(LocalStorageBackend(str(tmp_path)))
+    source = tmp_path / "m.uvl"
+    source.write_text("features")
+    service.backend.put("datasets/3/src/7", str(source))
+    hubfile = _hubfile(storage_key="datasets/3/src/7", name="Pizza Model.UVL")
+
+    with service.local_file(hubfile) as path:
+        assert path.endswith(".uvl")
+        assert open(path).read() == "features"
+        assert (
+            os.stat(path).st_ino
+            == os.stat(service.backend.path("datasets/3/src/7")).st_ino
+        )
+    assert not os.path.exists(path)

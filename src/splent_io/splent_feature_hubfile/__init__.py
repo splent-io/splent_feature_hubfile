@@ -23,10 +23,10 @@ def init_feature(app):
     from flask_cors import CORS
 
     from splent_io.splent_feature_hubfile import artifacts
-    from splent_io.splent_feature_hubfile.config import inject_config
 
-    inject_config(app)
-
+    # config.inject_config has run, and the framework has resolved the
+    # parameters the schema declares over what it wrote: running it again
+    # here would undo that.
     register_service(app, "HubfileService", HubfileService)
     register_service(app, "HubfileViewRecordService", HubfileViewRecordService)
     register_service(app, "HubfileDownloadRecordService", HubfileDownloadRecordService)

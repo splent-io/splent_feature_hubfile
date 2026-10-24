@@ -485,10 +485,22 @@ class StorageService:
 
     @contextmanager
     def local_file(self, hubfile):
-        """A path to read ``hubfile`` from (flamapy and factlabel parse files
-        by path)."""
+        """A path to read ``hubfile`` from, with the file's extension: flamapy
+        and factlabel parse files by path, and some of their readers go by
+        the extension, which a key does not carry. A link to the content,
+        gone when the block ends."""
         with self.backend.local_file(self.key_of(hubfile)) as path:
-            yield path
+            extension = local_extension(hubfile.name)
+            if not extension or path.lower().endswith(extension):
+                yield path
+                return
+            with self.backend.temporary_dir() as folder:
+                named = os.path.join(folder, f"file{extension}")
+                try:
+                    os.link(path, named)
+                except OSError:
+                    shutil.copyfile(path, named)
+                yield named
 
     def open(self, hubfile):
         return self.backend.open(self.key_of(hubfile))
@@ -687,6 +699,16 @@ class StorageService:
                     self.backend.delete(key)
                 removed += 1
         return removed
+
+
+def local_extension(name: str) -> str:
+    """The extension of ``name``, lower case and of plain characters, for a
+    file on disk (.uvl); "" when it has none of those."""
+    _, dot, extension = (name or "").rpartition(".")
+    extension = extension.lower()
+    if not dot or not extension or len(extension) > 16 or not extension.isalnum():
+        return ""
+    return f".{extension}"
 
 
 def derived_name(name: str, extension: str) -> str:
