@@ -30,6 +30,27 @@ since deleting, zipping and moving a dataset all work on the folder.
 format writers) keep asking it. That is why the contract requires
 `dataset>=0.1.1`, the first release with the layout.
 
+## Configuration
+
+Every setting has a working default, declared in `[tool.splent.config]`.
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `HUBFILE_TASKS_MODE` | `""` | How the processing of the domain features runs: `thread` (empty), `rq` or `sync` |
+| `HUBFILE_MAX_UNZIPPED_BYTES` | `536870912` | Most bytes the ZIPs of one upload may unpack to (512 MiB), checked before they unpack and counted as they do |
+| `HUBFILE_MAX_FILES` | `20000` | Most files the ZIPs of one upload may hold |
+| `HUBFILE_MAX_ZIP_RATIO` | `200` | Most a file of more than 1 MiB may grow from its compressed size; more is refused as a ZIP bomb |
+
+A ZIP over any of them is refused with `ZipLimitError` (a `ValueError`) and
+leaves nothing unpacked.
+
+## An account that goes
+
+hubfile listens to auth's `user-deleting`: the account's visits to files and
+downloads of them stay counted without it, in the same transaction as its
+deletion. The files of its drafts go with the drafts, which dataset deletes,
+and so do their records.
+
 ## What it adds to the dataset pages
 
 dataset names none of the features above it. It opens slots, and this
