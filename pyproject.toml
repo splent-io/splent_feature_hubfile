@@ -52,7 +52,7 @@ translations = []
 docker     = []
 
 [tool.splent.contract.requires]
-features = ["auth", "dataset>=0.1.1"]
+features = ["auth", "dataset>=0.4.0"]
 env_vars = ["HUBFILE_MAX_FILES", "HUBFILE_MAX_UNZIPPED_BYTES", "HUBFILE_MAX_ZIP_RATIO", "HUBFILE_TASKS_MODE"]
 signals  = ["user-deleting"]
 
