@@ -11,9 +11,6 @@ license = "LGPL-3.0-or-later"
 license-files = ["COPYING", "COPYING.LESSER"]
 
 dependencies = [
-    # csp_nonce, which the script tags of the upload zone and the workbench
-    # carry, came in 1.20.0, and uvl = true on a list without choices, which
-    # HUBFILE_FILE_EXTENSIONS declares, in 1.27.0.
     "splent_framework>=1.27.0",
     "requests",
 ]
@@ -29,13 +26,6 @@ exclude = ["*.tests", "*.tests.*"]
 [tool.splent]
 cli_version = "1.25.1"
 
-# ── Feature Contract (auto-generated) ────────────────────────────────────────
-# Run `splent feature:contract --write` to refresh it from the source.
-# A refresh keeps description, category, tags, env,
-# requires.features_manual (dependencies invisible to static analysis),
-# requires.features_optional (what the scan infers is added to it)
-# and provides.routes_manual (routes built from configuration at
-# registration time, which have no literal path to find in source).
 [tool.splent.contract]
 description = "The files of a dataset, of any type a hub takes: their registry of file types, storage by key, upload staging, view, raw and download, and the file workbench of the dataset page"
 archetype = "full"
@@ -78,20 +68,6 @@ csp      = {}
 bundled  = { "codemirror" = "5.65.16 MIT", "dropzone" = "5.9.3 MIT", "webpack" = "5.112.2 MIT" }
 manifest_sha256 = "2596a837a6f4cce85f2719030e663df7f86affdfac986d5c13e5cb6c419f6252"
 
-# ── Configuration ─────────────────────────────────────────────────────────────
-# What this feature reads from the environment, and what it falls back to.
-# One line per variable, the value being the default.
-#
-# This is where a default belongs, whether or not the feature ships a
-# container: docker/.env.example only exists for features that bring a
-# service, and a setting is not infrastructure. A product overrides any of
-# these in its own [tool.splent.config]; it never copies the ones it agrees
-# with. `splent product:env --merge` and `splent product:build` both read
-# this, so dev and deploy see the same values.
-#
-# Types map to what an env file can hold: true becomes "true", a list
-# becomes a comma separated string. Keys ending in _HOST_PORT get the
-# product's port offset, so two products can run at once.
 [tool.splent.config]
 HUBFILE_TASKS_MODE = ""
 # Where the files are kept, by key (storage.py). Empty is the "hubfile"
@@ -131,17 +107,6 @@ HUBFILE_MAX_ZIP_RATIO = 200
 # leaves out its part of the zone and its routes.
 HUBFILE_GITHUB_IMPORT = true
 
-# ── Parameters ────────────────────────────────────────────────────────────
-# The type and limits of each key above, which product:validate checks a
-# product's value against and the framework (1.22.0 and later) resolves at
-# boot: default < product < environment, a value of the wrong type stopping
-# the start instead of falling back to the default. An older framework
-# ignores it. deploy: the deployment's .env decides it; derivation: the
-# product decides it, and an environment that changes it is drift.
-#
-# HUBFILE_FILE_EXTENSIONS has uvl = true: the SPL's model holds a node for
-# it with no value (generic_files), which a non-empty list selects, so a hub
-# that takes files of any kind and no UVL is a configuration of the line.
 [tool.splent.config_schema]
 HUBFILE_TASKS_MODE = { type = "enum", choices = ["", "thread", "rq", "sync"], bind = "deploy", help = "How the processing of the domain features runs. Empty is thread." }
 HUBFILE_STORAGE_ROOT = { type = "str", bind = "deploy", help = "Where the files are kept. Empty is the hubfile folder of PROTECTED_UPLOADS_DIR." }
