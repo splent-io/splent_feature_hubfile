@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splent_feature_hubfile"
-version = "0.10.0"
+version = "0.11.0"
 readme = "README.md"
 requires-python = ">=3.13"
 license = "LGPL-3.0-or-later"
@@ -65,7 +65,7 @@ signals  = ["user-deleting"]
 services  = ["HubfileDownloadRecordService", "HubfileService", "HubfileViewRecordService", "StorageService", "UploadIngestService", "UploadSessionService"]
 templates = ["hooks/file_tree.html", "hooks/upload_zone.html", "hooks/workbench.html", "hooks/workbench_scripts.html"]
 models    = ["Hubfile", "HubfileAlias", "HubfileDownloadRecord", "HubfileViewRecord", "StagedFile", "UploadSession"]
-hooks     = ["dataset.form.scripts", "dataset.form.upload", "dataset.view.meta", "dataset.view.scripts", "dataset.view.workbench", "hubfile.workbench.actions", "hubfile.workbench.dialogs", "hubfile.workbench.export_items", "hubfile.workbench.file_urls", "hubfile.workbench.scripts", "hubfile.workbench.side_panel", "hubfile.workbench.uvl_actions"]
+hooks     = ["dataset.form.scripts", "dataset.form.upload", "dataset.view.meta", "dataset.view.scripts", "dataset.view.workbench", "hubfile.workbench.actions", "hubfile.workbench.content", "hubfile.workbench.dialogs", "hubfile.workbench.export_items", "hubfile.workbench.file_urls", "hubfile.workbench.file_view", "hubfile.workbench.panel", "hubfile.workbench.scripts", "hubfile.workbench.side_panel", "hubfile.workbench.uvl_actions"]
 routes    = true
 
 # ── Configuration ─────────────────────────────────────────────────────────────
