@@ -4,6 +4,7 @@ from datetime import datetime
 import pytz
 from flask import url_for
 from sqlalchemy import event
+from sqlalchemy.dialects import mysql
 from sqlalchemy.orm import object_session
 from splent_framework.db import db
 
@@ -130,6 +131,76 @@ class Hubfile(db.Model):
 
     def __repr__(self):
         return f"<Hubfile id={self.id}, name={self.name}>"
+
+
+def exact_text(length: int):
+    """A string column compared byte for byte: utf8mb4_bin on MariaDB and
+    MySQL, whatever collation the table was created with, as a file's name
+    is compared where it is served. SQLite compares bytes anyway."""
+    return db.String(length).with_variant(
+        mysql.VARCHAR(length, charset="utf8mb4", collation="utf8mb4_bin"),
+        "mysql",
+        "mariadb",
+    )
+
+
+class HubfileAlias(db.Model):
+    """A path a file was served under before it was renamed (DM-10): the
+    folder and the name it had in its dataset.
+
+    Its old addresses, /hubfiles/raw/<id>/<old name> and those of the
+    dataset's DOI, answer with a permanent redirect (308) to the current
+    one instead of a 400 or a 404 (routes.py). A path a file of the
+    dataset has now is that file's, whatever an alias says. Gone with its
+    file.
+    """
+
+    __tablename__ = "hubfile_alias"
+    # Also the index the foreign key and every lookup by file stand on.
+    __table_args__ = (
+        db.UniqueConstraint(
+            "hubfile_id", "directory_path", "name", name="uq_hubfile_alias_path"
+        ),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    hubfile_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "hubfiles.id",
+            ondelete="CASCADE",
+            name="fk_hubfile_alias_hubfile_id_hubfiles",
+        ),
+        nullable=False,
+    )
+    # As Hubfile has them: the folder inside the dataset ("" at its root)
+    # and the name.
+    directory_path = db.Column(
+        exact_text(255), nullable=False, default="", server_default=""
+    )
+    name = db.Column(exact_text(120), nullable=False)
+    created_at = db.Column(
+        db.DateTime, nullable=False, default=lambda: datetime.now(pytz.utc)
+    )
+
+    hubfile = db.relationship(
+        "Hubfile",
+        backref=db.backref(
+            "aliases",
+            lazy=True,
+            cascade="all, delete-orphan",
+            passive_deletes=True,
+        ),
+    )
+
+    @property
+    def relative_path(self) -> str:
+        return (
+            f"{self.directory_path}/{self.name}" if self.directory_path else self.name
+        )
+
+    def __repr__(self):
+        return f"<HubfileAlias hubfile_id={self.hubfile_id} {self.relative_path}>"
 
 
 class HubfileViewRecord(db.Model):

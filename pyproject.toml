@@ -43,7 +43,7 @@ archetype = "full"
 [tool.splent.contract.provides]
 routes     = ["/datasets/unsynchronized/<int:dataset_id>/files/<int:file_id>", "/doi/<path:doi>/files/<string:filename>", "/doi/<path:doi>/files/raw/<path:filename>", "/doi/<path:doi>/files/raw/<path:filename>/", "/hubfile/clear_temp", "/hubfile/delete", "/hubfile/list-github-files", "/hubfile/upload", "/hubfile/upload-github", "/hubfiles/<int:file_id>/workbench-content", "/hubfiles/download/<int:file_id>", "/hubfiles/raw/<int:file_id>/<path:filename>"]
 blueprints = ["hubfile_bp"]
-models     = ["Hubfile", "HubfileDownloadRecord", "HubfileViewRecord", "StagedFile", "UploadSession"]
+models     = ["Hubfile", "HubfileAlias", "HubfileDownloadRecord", "HubfileViewRecord", "StagedFile", "UploadSession"]
 commands   = ["storage-migrate", "uploads-cleanup"]
 hooks      = ["dataset.form.scripts", "dataset.form.upload", "dataset.view.meta", "dataset.view.scripts", "dataset.view.workbench"]
 services   = ["HubfileDownloadRecordService", "HubfileService", "HubfileViewRecordService", "StorageService", "UploadIngestService", "UploadSessionService"]
@@ -63,7 +63,7 @@ signals  = ["user-deleting"]
 [tool.splent.contract.extensible]
 services  = ["HubfileDownloadRecordService", "HubfileService", "HubfileViewRecordService", "StorageService", "UploadIngestService", "UploadSessionService"]
 templates = ["hooks/file_tree.html", "hooks/upload_zone.html", "hooks/workbench.html", "hooks/workbench_scripts.html"]
-models    = ["Hubfile", "HubfileDownloadRecord", "HubfileViewRecord", "StagedFile", "UploadSession"]
+models    = ["Hubfile", "HubfileAlias", "HubfileDownloadRecord", "HubfileViewRecord", "StagedFile", "UploadSession"]
 hooks     = ["dataset.form.scripts", "dataset.form.upload", "dataset.view.meta", "dataset.view.scripts", "dataset.view.workbench", "hubfile.workbench.actions", "hubfile.workbench.dialogs", "hubfile.workbench.export_items", "hubfile.workbench.file_urls", "hubfile.workbench.scripts", "hubfile.workbench.side_panel", "hubfile.workbench.uvl_actions"]
 routes    = true
 

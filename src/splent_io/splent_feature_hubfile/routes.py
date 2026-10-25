@@ -32,6 +32,10 @@ dataset_service = service_proxy("DataSetService")
 # Who may read a dataset, and so its files: dataset's one rule (DS-2).
 dataset_access = service_proxy("DatasetAccessPolicy")
 
+#: What an address a file had before it was renamed answers (DM-10): a
+#: permanent redirect that keeps the method.
+RENAMED = 308
+
 
 def _render_dataset_with_file(dataset, selected_file):
     """The dataset page with ``selected_file`` open in the workbench.
@@ -417,13 +421,20 @@ def view_uvl_with_doi(doi, filename):
     # 410 (or 451) for a withdrawn dataset (DL-2).
     dataset = dataset_access.by_doi_or_abort(doi)
 
-    # 3. Find the hubfile by name within the dataset.
+    # 3. Find the hubfile by name within the dataset, or the one renamed
+    # from it, at its name now (DM-10).
     selected_file = next(
         (hf for hf in dataset.files() if filename in (hf.name, hf.relative_path)),
         None,
     )
     if not selected_file:
-        abort(404)
+        renamed = hubfile_service.renamed_from(dataset.id, filename)
+        if renamed is None:
+            abort(404)
+        return redirect(
+            url_for("hubfile.view_uvl_with_doi", doi=doi, filename=renamed.name),
+            code=RENAMED,
+        )
 
     user_cookie = hubfile_view_record_service.create_cookie(hubfile=selected_file)
     resp = make_response(_render_dataset_with_file(dataset, selected_file))
@@ -440,8 +451,16 @@ def raw_uvl(file_id, filename):
     selected_file = hubfile_service.get_or_404(file_id)
     _abort_unless_readable(selected_file)
 
-    # Security: check that the name matches.
+    # Security: check that the name matches. A name the file had before it
+    # was renamed leads to the one it has (DM-10).
     if filename != selected_file.name:
+        if hubfile_service.was_named(selected_file, filename):
+            return redirect(
+                url_for(
+                    "hubfile.raw_uvl", file_id=file_id, filename=selected_file.name
+                ),
+                code=RENAMED,
+            )
         return jsonify({"error": "Filename mismatch"}), 400
     if not StorageService().exists(selected_file):
         abort(404, description="File missing in storage")
@@ -521,7 +540,13 @@ def doi_file_raw(doi, filename):
         None,
     )
     if not selected_file:
-        abort(404, description="File not found in this DOI dataset")
+        renamed = hubfile_service.renamed_from(dataset.id, filename)
+        if renamed is None:
+            abort(404, description="File not found in this DOI dataset")
+        return redirect(
+            url_for("hubfile.doi_file_raw", doi=doi, filename=renamed.relative_path),
+            code=RENAMED,
+        )
 
     if not StorageService().exists(selected_file):
         abort(404, description="File missing on disk")

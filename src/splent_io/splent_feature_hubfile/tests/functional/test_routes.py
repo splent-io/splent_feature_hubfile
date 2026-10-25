@@ -189,6 +189,120 @@ def test_raw_refuses_a_wrong_filename(
     assert test_client.get(f"/hubfiles/raw/{file_id}/other-name.uvl").status_code == 400
 
 
+def _renamed_file(test_client, make_user, make_dataset, make_hubfile, **kwargs):
+    """A file served as sub/model.uvl until it was renamed to
+    model~2.uvl, as the migration of uvlhub 2.12 renames a second file on
+    one path (DM-10), next to the file that kept that path."""
+    from splent_framework.db import db
+
+    from splent_io.splent_feature_hubfile.models import HubfileAlias
+
+    with test_client.application.app_context():
+        dataset = make_dataset(make_user(), **kwargs)
+        kept = make_hubfile(dataset, name="model.uvl", directory="sub")
+        renamed = make_hubfile(
+            dataset, name="model~2.uvl", directory="sub", content="features\n    B\n"
+        )
+        db.session.add(
+            HubfileAlias(hubfile_id=renamed.id, directory_path="sub", name="model.uvl")
+        )
+        db.session.commit()
+        return dataset.id, kept.id, renamed.id
+
+
+def test_a_name_a_file_had_leads_to_the_one_it_has(
+    test_client, make_user, make_dataset, make_hubfile
+):
+    """DM-10: /hubfiles/raw/<id>/<old name> answers a 308 to the current
+    name, where it answered 400; any other name is still refused."""
+    _, _, file_id = _renamed_file(test_client, make_user, make_dataset, make_hubfile)
+
+    old = test_client.get(f"/hubfiles/raw/{file_id}/model.uvl")
+
+    assert old.status_code == 308
+    assert old.headers["Location"].endswith(f"/hubfiles/raw/{file_id}/model~2.uvl")
+    assert test_client.get(old.headers["Location"]).data == b"features\n    B\n"
+    # Compared exactly, as the name is.
+    assert test_client.get(f"/hubfiles/raw/{file_id}/Model.uvl").status_code == 400
+    assert test_client.get(f"/hubfiles/raw/{file_id}/other.uvl").status_code == 400
+
+
+def test_a_path_a_file_had_under_the_doi_leads_to_the_one_it_has(
+    test_client, make_user, make_dataset, make_hubfile
+):
+    """A path a file of the dataset has now is that file's; only a path no
+    file has any more follows an alias."""
+    with test_client.application.app_context():
+        from splent_framework.db import db
+
+        from splent_io.splent_feature_hubfile.models import HubfileAlias
+
+        dataset = make_dataset(make_user())
+        hubfile = make_hubfile(dataset, name="new.uvl", directory="sub")
+        db.session.add(
+            HubfileAlias(hubfile_id=hubfile.id, directory_path="old", name="was.uvl")
+        )
+        db.session.commit()
+
+    # With its slash: the route answers the one without it by sending it there.
+    raw = test_client.get("/doi/10.1234/test1/files/raw/old/was.uvl/")
+    view = test_client.get("/doi/10.1234/test1/files/was.uvl")
+
+    assert raw.status_code == 308
+    assert raw.headers["Location"].endswith("/doi/10.1234/test1/files/raw/sub/new.uvl/")
+    assert view.status_code == 308
+    assert view.headers["Location"].endswith("/doi/10.1234/test1/files/new.uvl")
+    assert (
+        test_client.get("/doi/10.1234/test1/files/raw/old/other.uvl/").status_code
+        == 404
+    )
+
+
+def test_the_path_two_files_had_stays_the_first_ones(
+    test_client, make_user, make_dataset, make_hubfile
+):
+    """DM-10: uvlhub 2.12 served the first of two files on one path at it,
+    and so does 3.0; the second, renamed, keeps its old raw address by id."""
+    _, kept_id, renamed_id = _renamed_file(
+        test_client, make_user, make_dataset, make_hubfile
+    )
+
+    by_doi = test_client.get("/doi/10.1234/test1/files/raw/sub/model.uvl/")
+
+    assert by_doi.status_code == 200
+    assert by_doi.data == b"features\n    Root\n"
+    assert test_client.get(f"/hubfiles/raw/{kept_id}/model.uvl").status_code == 200
+    assert test_client.get(f"/hubfiles/raw/{renamed_id}/model.uvl").status_code == 308
+
+
+def test_an_alias_leads_nowhere_a_reader_may_not_go(
+    test_client, make_user, make_dataset, make_hubfile
+):
+    """The file is checked first: a draft's old name is a 404 to a visitor,
+    as its new one."""
+    _, _, file_id = _renamed_file(
+        test_client, make_user, make_dataset, make_hubfile, doi=None
+    )
+
+    assert test_client.get(f"/hubfiles/raw/{file_id}/model.uvl").status_code == 404
+
+
+def test_an_alias_goes_with_its_file(
+    test_client, make_user, make_dataset, make_hubfile
+):
+    from splent_framework.db import db
+
+    from splent_io.splent_feature_hubfile.models import Hubfile, HubfileAlias
+    from splent_io.splent_feature_hubfile.services import HubfileService
+
+    _, _, file_id = _renamed_file(test_client, make_user, make_dataset, make_hubfile)
+    with test_client.application.app_context():
+        HubfileService().remove(db.session.get(Hubfile, file_id))
+        db.session.commit()
+
+        assert HubfileAlias.query.count() == 0
+
+
 def test_files_of_a_local_dataset_are_for_its_owner_only(
     test_client, make_user, make_dataset, make_hubfile, login
 ):

@@ -22,6 +22,7 @@ from splent_io.splent_feature_hubfile.models import (
     HubfileViewRecord,
 )
 from splent_io.splent_feature_hubfile.repositories import (
+    HubfileAliasRepository,
     HubfileDownloadRecordRepository,
     HubfileRepository,
     HubfileViewRecordRepository,
@@ -55,6 +56,24 @@ class HubfileService(BaseService):
 
     def get_by_ids(self, ids: list[int]) -> list[Hubfile]:
         return self.repository.get_by_ids(ids)
+
+    # ── The paths a file had (DM-10) ─────────────────────────────────────
+
+    def was_named(self, hubfile: Hubfile, name: str) -> bool:
+        """Whether ``hubfile`` was served as ``name`` before it was renamed
+        (models.HubfileAlias), compared exactly, as its name is."""
+        return any(
+            alias.name == name for alias in HubfileAliasRepository().of_file(hubfile.id)
+        )
+
+    def renamed_from(self, dataset_id: int, path: str) -> Hubfile | None:
+        """The file of dataset ``dataset_id`` that was served at ``path``,
+        its relative path or its name then, before it was renamed; None when
+        none was. The first alias wins, as the first file does."""
+        for alias in HubfileAliasRepository().of_dataset(dataset_id):
+            if path in (alias.relative_path, alias.name):
+                return alias.hubfile
+        return None
 
     def create_from_file(
         self, dataset_id: int, filepath: str, directory_path: str = "", **columns

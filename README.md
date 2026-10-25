@@ -237,6 +237,31 @@ view and download records and its row, and its content goes to the trash
 once the removal commits. Both came in 0.8.0; dataset asks for them and
 does without on an older release.
 
+## A file that was renamed
+
+A renamed file keeps the addresses it had. `hubfile_alias`
+(`HubfileAlias`, migration `hubfile0004_aliases`) holds the folder and the
+name a file had in its dataset, compared byte for byte (`utf8mb4_bin`, as
+the routes compare a name), and an alias goes with its file. Those old
+addresses answer with a permanent redirect, 308, to the current one:
+
+- `/hubfiles/raw/<id>/<old name>` goes to `/hubfiles/raw/<id>/<name>`.
+  It answered 400 ("Filename mismatch") before, and still does for any
+  other name;
+- `/doi/<doi>/files/raw/<old path>/` and `/doi/<doi>/files/<old name>` go
+  to the file's path and name under the same DOI.
+
+A path or a name a file of the dataset has now is that file's, whatever an
+alias says, and the file is checked first: an address of a file the reader
+may not read is a 404, old or new. Nothing in hubfile renames a file yet.
+The migration of uvlhub 2.12 fills the table for the files it renames: of
+two files on one path, the first by id keeps the path, the one v2.12
+served there, and every other gets `~<id>` before its extension (DM-10).
+`HubfileService.was_named(hubfile, name)` and
+`renamed_from(dataset_id, path)` are the lookups the routes use. Came in
+0.9.0; the downgrade drops the table, and the old addresses answer 400 and
+404 again.
+
 ## An account that goes
 
 hubfile listens to auth's `user-deleting`: the account's visits to files and

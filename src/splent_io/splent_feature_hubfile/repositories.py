@@ -9,6 +9,7 @@ from splent_io.splent_feature_auth.models import User
 from splent_io.splent_feature_dataset.models import DataSet
 from splent_io.splent_feature_hubfile.models import (
     Hubfile,
+    HubfileAlias,
     HubfileDownloadRecord,
     HubfileViewRecord,
 )
@@ -32,6 +33,26 @@ class HubfileRepository(BaseRepository):
 
     def get_by_ids(self, ids: list[int]) -> list[Hubfile]:
         return self.model.query.filter(self.model.id.in_(ids)).all()
+
+
+class HubfileAliasRepository(BaseRepository):
+    def __init__(self):
+        super().__init__(HubfileAlias)
+
+    def of_file(self, hubfile_id: int) -> list[HubfileAlias]:
+        return (
+            self.model.query.filter_by(hubfile_id=hubfile_id)
+            .order_by(self.model.id)
+            .all()
+        )
+
+    def of_dataset(self, dataset_id: int) -> list[HubfileAlias]:
+        return (
+            self.model.query.join(Hubfile, Hubfile.id == self.model.hubfile_id)
+            .filter(Hubfile.dataset_id == dataset_id)
+            .order_by(self.model.id)
+            .all()
+        )
 
 
 class HubfileViewRecordRepository(BaseRepository):
