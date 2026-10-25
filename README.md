@@ -14,6 +14,13 @@ product starts. What this feature provides and requires is listed in the
 splent feature:add splent_feature_hubfile
 ```
 
+It requires auth and dataset 0.10.0 or later, and knows no file type of its
+own beyond the generic one: uvl registers the UVL model. In the OpenHubs
+line it is a mandatory feature of `repositorio`, with `hubfile => auth` and
+`hubfile => dataset`, and the kinds of file a hub takes are the or-group
+`tipo_artefacto`: `uvl`, and `generic_files`, the node of
+`HUBFILE_FILE_EXTENSIONS` (see Configuration).
+
 ## Where the files live
 
 One storage keeps them, by key (`storage.py`, `StorageService`), never
@@ -121,23 +128,27 @@ The migrator may write `storage_key` itself instead: any key under
 Every setting has a working default, declared in `[tool.splent.config]`
 with its type in `[tool.splent.config_schema]`.
 
-| Variable | Default | Meaning |
-|----------|---------|---------|
-| `HUBFILE_TASKS_MODE` | `""` | How the processing of the domain features runs: `thread` (empty), `rq` or `sync` |
-| `HUBFILE_STORAGE_ROOT` | `""` | Where the files are kept. Empty is the `hubfile` folder of `PROTECTED_UPLOADS_DIR`, where hubfile 0.4 kept them. A folder elsewhere has to be a volume too |
-| `HUBFILE_STORAGE_BACKEND` | `"local"` | The store that holds them |
-| `HUBFILE_UPLOAD_EXPIRY_HOURS` | `24` | How long an upload under way lasts after its last file, and how old a temporary may get |
-| `HUBFILE_FILE_EXTENSIONS` | `[]` | The extensions of the generic file type, `["*"]` for any file. Empty takes none. It has `uvl = true`: a list that is not empty selects the line's `generic_files` node (splent_framework 1.27.0 and splent_cli 1.45.0 or later) |
-| `HUBFILE_FILE_MAX_SIZE` | `"20M"` | The largest file of the generic type |
-| `HUBFILE_UNPACK_ARCHIVES` | `true` | Whether a ZIP that comes in is unpacked into its files, its folders kept. `false` keeps it as a file, which a type has to take (`["*"]` does), within that type's largest file |
-| `HUBFILE_ZIP_MAX_SIZE` | `"100M"` | The largest ZIP an upload takes, before it unpacks |
-| `HUBFILE_MAX_UNZIPPED_BYTES` | `536870912` | Most bytes the ZIPs of one upload may unpack to (512 MiB), checked before they unpack and counted as they do |
-| `HUBFILE_MAX_FILES` | `20000` | Most files the ZIPs of one upload may hold |
-| `HUBFILE_MAX_ZIP_RATIO` | `200` | Most a file of more than 1 MiB may grow from its compressed size; more is refused as a ZIP bomb |
-| `HUBFILE_GITHUB_IMPORT` | `true` | Whether the upload zone imports files from a GitHub repository. `false` leaves out its part of the zone and its two routes |
+| Variable | Type | Bind | Default | Meaning |
+|---|---|---|---|---|
+| `HUBFILE_TASKS_MODE` | enum | deploy | `""` | How the processing of the domain features runs: `thread` (empty), `rq` or `sync` |
+| `HUBFILE_STORAGE_ROOT` | str | deploy | `""` | Where the files are kept. Empty is the `hubfile` folder of `PROTECTED_UPLOADS_DIR`, where hubfile 0.4 kept them. A folder elsewhere has to be a volume too |
+| `HUBFILE_STORAGE_BACKEND` | enum: `local` | deploy | `"local"` | The store that holds them |
+| `HUBFILE_UPLOAD_EXPIRY_HOURS` | int, at least `1` | deploy | `24` | How long an upload under way lasts after its last file, and how old a temporary may get |
+| `HUBFILE_FILE_EXTENSIONS` | list | derivation | `[]` | The extensions of the generic file type, `["*"]` for any file. Empty takes none. It has `uvl = true`: a list that is not empty selects the line's `generic_files` node (splent_framework 1.27.0 and splent_cli 1.45.0 or later) |
+| `HUBFILE_FILE_MAX_SIZE` | size | derivation | `"20M"` | The largest file of the generic type |
+| `HUBFILE_UNPACK_ARCHIVES` | bool | derivation | `true` | Whether a ZIP that comes in is unpacked into its files, its folders kept. `false` keeps it as a file, which a type has to take (`["*"]` does), within that type's largest file |
+| `HUBFILE_ZIP_MAX_SIZE` | size | derivation | `"100M"` | The largest ZIP an upload takes, before it unpacks |
+| `HUBFILE_MAX_UNZIPPED_BYTES` | int, at least `1` | derivation | `536870912` | Most bytes the ZIPs of one upload may unpack to (512 MiB), checked before they unpack and counted as they do |
+| `HUBFILE_MAX_FILES` | int, at least `1` | derivation | `20000` | Most files the ZIPs of one upload may hold |
+| `HUBFILE_MAX_ZIP_RATIO` | int, at least `1` | derivation | `200` | Most a file of more than 1 MiB may grow from its compressed size; more is refused as a ZIP bomb |
+| `HUBFILE_GITHUB_IMPORT` | bool | derivation | `true` | Whether the upload zone imports files from a GitHub repository. `false` leaves out its part of the zone and its two routes |
 
 A ZIP over any of the last three is refused, with the reason, and leaves
-nothing unpacked.
+nothing unpacked. A `size` is written as `20M`, `1G` or a number of bytes,
+and `0` means no limit. The `deploy` settings are each deployment's, the
+`derivation` ones the product's, and `product:validate` checks a value
+against its type: an extension of `HUBFILE_FILE_EXTENSIONS` is `*` or
+letters, digits, `.`, `_` and `-`, with or without its leading dot.
 
 ## Who reads a file
 
@@ -315,6 +326,12 @@ served there, and every other gets `~<id>` before its extension (DM-10).
 `renamed_from(dataset_id, path)` are the lookups the routes use. Came in
 0.9.0; the downgrade drops the table, and the old addresses answer 400 and
 404 again.
+
+## Signals
+
+`hubfile-created` is sent once a file's content is at its key (an upload,
+a copy into a new version), and `hubfile-viewed` and `hubfile-downloaded`
+when somebody reads one, which statistics counts as its register of use.
 
 ## An account that goes
 
