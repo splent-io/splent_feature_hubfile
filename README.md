@@ -127,7 +127,7 @@ with its type in `[tool.splent.config_schema]`.
 | `HUBFILE_STORAGE_ROOT` | `""` | Where the files are kept. Empty is the `hubfile` folder of `PROTECTED_UPLOADS_DIR`, where hubfile 0.4 kept them. A folder elsewhere has to be a volume too |
 | `HUBFILE_STORAGE_BACKEND` | `"local"` | The store that holds them |
 | `HUBFILE_UPLOAD_EXPIRY_HOURS` | `24` | How long an upload under way lasts after its last file, and how old a temporary may get |
-| `HUBFILE_FILE_EXTENSIONS` | `[]` | The extensions of the generic file type, `["*"]` for any file. Empty takes none |
+| `HUBFILE_FILE_EXTENSIONS` | `[]` | The extensions of the generic file type, `["*"]` for any file. Empty takes none. It has `uvl = true`: a list that is not empty selects the line's `generic_files` node (splent_framework 1.27.0 and splent_cli 1.45.0 or later) |
 | `HUBFILE_FILE_MAX_SIZE` | `"20M"` | The largest file of the generic type |
 | `HUBFILE_UNPACK_ARCHIVES` | `true` | Whether a ZIP that comes in is unpacked into its files, its folders kept. `false` keeps it as a file, which a type has to take (`["*"]` does), within that type's largest file |
 | `HUBFILE_ZIP_MAX_SIZE` | `"100M"` | The largest ZIP an upload takes, before it unpacks |

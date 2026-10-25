@@ -12,8 +12,9 @@ license-files = ["COPYING", "COPYING.LESSER"]
 
 dependencies = [
     # csp_nonce, which the script tags of the upload zone and the workbench
-    # carry, came in 1.20.0.
-    "splent_framework>=1.20.0",
+    # carry, came in 1.20.0, and uvl = true on a list without choices, which
+    # HUBFILE_FILE_EXTENSIONS declares, in 1.27.0.
+    "splent_framework>=1.27.0",
     "requests",
 ]
 
@@ -127,12 +128,16 @@ HUBFILE_GITHUB_IMPORT = true
 # the start instead of falling back to the default. An older framework
 # ignores it. deploy: the deployment's .env decides it; derivation: the
 # product decides it, and an environment that changes it is drift.
+#
+# HUBFILE_FILE_EXTENSIONS has uvl = true: the SPL's model holds a node for
+# it with no value (generic_files), which a non-empty list selects, so a hub
+# that takes files of any kind and no UVL is a configuration of the line.
 [tool.splent.config_schema]
 HUBFILE_TASKS_MODE = { type = "enum", choices = ["", "thread", "rq", "sync"], bind = "deploy", help = "How the processing of the domain features runs. Empty is thread." }
 HUBFILE_STORAGE_ROOT = { type = "str", bind = "deploy", help = "Where the files are kept. Empty is the hubfile folder of PROTECTED_UPLOADS_DIR." }
 HUBFILE_STORAGE_BACKEND = { type = "enum", choices = ["local"], bind = "deploy", help = "The store that holds the files." }
 HUBFILE_UPLOAD_EXPIRY_HOURS = { type = "int", min = 1, bind = "deploy", help = "Hours an upload under way, and any other temporary, lasts before it is swept." }
-HUBFILE_FILE_EXTENSIONS = { type = "list", pattern = "\\*|\\.?[A-Za-z0-9][A-Za-z0-9._-]*", bind = "derivation", help = "Extensions of the generic file type, [\"*\"] for any file. Empty takes none." }
+HUBFILE_FILE_EXTENSIONS = { type = "list", pattern = "\\*|\\.?[A-Za-z0-9][A-Za-z0-9._-]*", bind = "derivation", uvl = true, help = "Extensions of the generic file type, [\"*\"] for any file. Empty takes none." }
 HUBFILE_FILE_MAX_SIZE = { type = "size", bind = "derivation", help = "Largest file of the generic type, as 20M, 1G or a number of bytes. 0 means no limit." }
 HUBFILE_UNPACK_ARCHIVES = { type = "bool", bind = "derivation", help = "Whether an uploaded ZIP is unpacked into its files. False keeps it as a file of the type that takes it." }
 HUBFILE_ZIP_MAX_SIZE = { type = "size", bind = "derivation", help = "Largest ZIP an upload takes, before it unpacks. 0 means no limit." }
