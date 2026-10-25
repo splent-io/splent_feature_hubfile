@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "feature": "splent_feature_hubfile",
+  "mode": "production",
+  "entries": {
+    "hubfile": {
+      "type": "classic",
+      "js": [
+        "hubfile.bundle.js"
+      ],
+      "css": []
+    },
+    "workbench": {
+      "type": "classic",
+      "js": [
+        "workbench.bundle.js"
+      ],
+      "css": [
+        "workbench.css"
+      ]
+    }
+  },
+  "files": {
+    "hubfile.bundle.js": {
+      "size": 126815,
+      "sha256": "74963d086ce27ed798d81b32cccaf255b9af4925d5aacc389c80c682e5ba172e",
+      "sha384": "nftDJ8P45pJoMRc3Aih75669rDb00+46FAuvXtEijrvxsV7uqlYkhWP8ev/e6Vlw"
+    },
+    "workbench.bundle.js": {
+      "size": 183398,
+      "sha256": "c360b10dbfc311bd6dd77b77f925d2a4ffd4cd41dd7faef1829be65b3439f6db",
+      "sha384": "QEVPVmTmnjBIHBaT9/9amyFgCpX+165Stxz+F6nEX5I2JnOuf1XnWzMyZEmOPHC4"
+    },
+    "workbench.css": {
+      "size": 9157,
+      "sha256": "c057bfe6d17783f116a1b0d9e24b580513ce1a81fbd224896ffb3e68f05aa417",
+      "sha384": "pidbVrNkbMQ4HLT3fSygW7mfI+Z1/FJSVDeWPwSkXy+d1XBP5HxC8z8HbcbDLQqL"
+    }
+  },
+  "bundled": [
+    {
+      "name": "codemirror",
+      "version": "5.65.16",
+      "license": "MIT",
+      "origin": "feature"
+    },
+    {
+      "name": "dropzone",
+      "version": "5.9.3",
+      "license": "MIT",
+      "origin": "feature"
+    },
+    {
+      "name": "webpack",
+      "version": "5.112.2",
+      "license": "MIT",
+      "origin": "toolchain"
+    }
+  ],
+  "peers": {},
+  "shell": {
+    "bootstrap": "^5.2.0",
+    "bootstrap-css": "^5.2.0",
+    "icons": "feather"
+  },
+  "provides": {
+    "CodeMirror": {
+      "kind": "lib",
+      "global": "CodeMirror",
+      "version": "5.65.16"
+    }
+  },
+  "consumes": {},
+  "csp": {},
+  "toolchain": {
+    "image": "splent-frontend:992b934de69bfb23",
+    "context": "992b934de69bfb23975584661d2af6f125c97ae54121be996ea10c2b56ac34df",
+    "node": "24.22.1",
+    "npm": "11.19.1",
+    "webpack": "5.112.2"
+  },
+  "lock_sha256": "b0cb96da68a825d940cf1a992ba41227d60a502a06ec1858b7dc7ad95410c550"
+}

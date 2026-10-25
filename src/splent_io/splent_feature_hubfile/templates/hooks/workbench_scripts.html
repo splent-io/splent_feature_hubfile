@@ -1,17 +1,14 @@
 {# Scripts and styles of the file workbench (dataset.view.scripts).
 
-   CodeMirror 5.65.16 (MIT) ships with the feature in assets/vendor/npm,
-   with its licence, so the page asks no other site for it. A feature that
-   knows a kind of file adds its mode, and what its buttons need, through
-   hubfile.workbench.scripts, drawn after CodeMirror and before the
-   workbench's own script (uvl's mode of UVL). #}
+   CodeMirror 5.65.16 (MIT) is an npm dependency the feature's workbench
+   bundle ships, with its stylesheet, so the page asks no other site for it
+   (assets/js/workbench.js). The bundle sets window.CodeMirror for what
+   follows: a feature that knows a kind of file adds its mode, and what its
+   buttons need, through hubfile.workbench.scripts, drawn after CodeMirror
+   and before the workbench's own script (uvl's mode of UVL). #}
 {% if hubfiles|length > 0 %}
-{% set codemirror = 'npm/codemirror/' %}
-<link rel="stylesheet" href="{{ url_for('hubfile.assets', subfolder='vendor', filename=codemirror ~ 'lib/codemirror.css') }}">
-<link rel="stylesheet" href="{{ url_for('hubfile.assets', subfolder='vendor', filename=codemirror ~ 'addon/fold/foldgutter.css') }}">
-{% for script in ['lib/codemirror.js', 'addon/mode/simple.js', 'addon/fold/foldcode.js', 'addon/fold/foldgutter.js', 'addon/fold/indent-fold.js'] %}
-<script src="{{ url_for('hubfile.assets', subfolder='vendor', filename=codemirror ~ script) }}" nonce="{{ csp_nonce() }}"></script>
-{% endfor %}
+<link rel="stylesheet" href="{{ url_for('hubfile.assets', subfolder='dist', filename='workbench.css') }}">
+<script src="{{ url_for('hubfile.assets', subfolder='dist', filename='workbench.bundle.js') }}" nonce="{{ csp_nonce() }}"></script>
 
 <style>
     /* Panels */

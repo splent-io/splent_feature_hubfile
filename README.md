@@ -351,7 +351,7 @@ feature fills them from `hooks.py`.
 | `dataset.form.scripts` | The bundle of the upload zone, ahead of dataset's own on the upload and edit form |
 | `dataset.view.meta` | The file tree of the dataset page |
 | `dataset.view.workbench` | The file picker, the panel that shows the open file and its exports |
-| `dataset.view.scripts` | CodeMirror and the workbench's script |
+| `dataset.view.scripts` | The workbench bundle (CodeMirror) and the workbench's script |
 
 The upload zone is the provider of dataset's upload contract
 (`window.SPLENT.dataset.uploads`, which dataset's README describes):
@@ -414,15 +414,39 @@ link were this feature's and flamapy's up to hubfile 0.5: they are the uvl
 feature's now, with uvlhighlight, uvl-parser and antlr4, and uvlhub's sample
 models and their seeder.
 
-## Third-party files
+## Frontend
 
-They ship in `assets/vendor`, each with its licence, which the wheel
-carries too (`MANIFEST.in`).
+Two bundles, which the SPLENT toolchain builds from `frontend/package.json`:
 
-| Files | Version | Licence | Used by |
-|-------|---------|---------|---------|
-| `npm/dropzone` | 5.9.3 | MIT | The upload zone, from the bundle |
-| `npm/codemirror` | 5.65.16 | MIT | The panel of the workbench |
+| Entry | Source | Loaded by | Ships |
+|-------|--------|-----------|-------|
+| `hubfile` | `assets/js/scripts.js` | dataset's upload form (`dataset.form.scripts`), ahead of dataset's own bundle | Dropzone 5.9.3 (MIT) |
+| `workbench` | `assets/js/workbench.js` | the dataset page (`dataset.view.scripts`), before the workbench's script, with `workbench.css` | CodeMirror 5.65.16 (MIT), its simple mode and folding addons and their stylesheets |
+
+Both libraries are npm dependencies, locked in `frontend/package-lock.json`,
+and nothing of them is vendored or served from a CDN; they are byte for
+byte the copies `assets/vendor/npm` held. Both bundles are classic scripts,
+loaded where those copies were.
+
+Dropzone is a singleton (`Dropzone.autoDiscover` makes every `.dropzone`
+of a page a zone), so this feature is the one that bundles it, and
+`product:validate` refuses a product where another feature bundles it too:
+dataset uses the zone through the upload contract, never its own Dropzone.
+The workbench's script and the modes other features add
+(`hubfile.workbench.scripts`, uvl's mode of UVL) are inline scripts that
+find CodeMirror as `window.CodeMirror`, which the workbench bundle sets and
+this feature declares it provides (`splent.provides`, `CodeMirror`
+5.65.16); a feature that adds a mode declares it consumes it, and
+`product:validate` checks the versions agree. The templates use the shell's
+Bootstrap (`bootstrap.Dropdown`, `bootstrap.Tooltip`), its CSS and its
+feather icons, declared in `splent.shell`.
+
+```bash
+splent feature:compile hubfile            # build both, in development mode
+splent feature:compile hubfile --watch    # again on every change
+splent feature:compile hubfile --verify   # the files match assets/meta/manifest.json
+splent feature:npm hubfile outdated       # a newer Dropzone or CodeMirror?
+```
 
 ## Develop
 

@@ -98,8 +98,11 @@ def test_dataset_page_shows_the_workbench(
     assert 'id="workbench-editor"' in body
     assert 'id="file-tree"' in body
     assert "2 models" in body
-    # CodeMirror ships with the feature: the page asks no other site.
-    assert "/hubfile/vendor/npm/codemirror/lib/codemirror.js" in body
+    # CodeMirror ships in the feature's workbench bundle (SD-01): the page
+    # asks no other site, and serves no vendored copy.
+    assert "/hubfile/dist/workbench.bundle.js" in body
+    assert "/hubfile/dist/workbench.css" in body
+    assert "/hubfile/vendor/" not in body
     assert "cdn.jsdelivr.net/npm/codemirror" not in body
     # Without a side panel (factlabel adds one) the file's panel takes the
     # whole width.
@@ -184,7 +187,7 @@ def test_domain_features_extend_the_workbench(
     assert 'id="extra-dialog"' in body
     # Its script comes after CodeMirror and before the workbench's own.
     script = body.index(f"/* mode {dataset_id} */")
-    assert body.index("codemirror.js") < script < body.index("const WORKBENCH")
+    assert body.index("workbench.bundle.js") < script < body.index("const WORKBENCH")
     # The open file is shown as its feature says, and so is each one.
     assert re.search(r'id="workbench-file-logo" src="/pizza.svg"', body)
     assert '"mode": "pizza"' in body
