@@ -7,6 +7,7 @@ import uuid
 import zipfile
 from pathlib import Path
 from typing import List, Tuple
+from urllib.parse import quote, urlsplit
 
 from flask import current_app, has_app_context, request
 from flask_login import current_user
@@ -37,6 +38,25 @@ from splent_io.splent_feature_hubfile.storage import StorageService, sha256_of
 UUID_PREFIX_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}_"
 )
+
+
+def files_path(dataset) -> str | None:
+    """Where the pages of the files of ``dataset`` are: under its landing.
+    That is /doi/<doi>/files/ for a DOI (dataset's landing_path, the
+    addresses uvlhub froze, CO-1), and /records/<public_id>/files/ for an
+    identifier of the hub's own, under the canonical landing (CO-5), which
+    local_publication's is and hubfile serves whatever the provider. None
+    for a draft, which has no landing: its owner reads its files at
+    /datasets/unsynchronized/<id>/files/<file id>."""
+    from splent_io.splent_feature_dataset.urls import landing_path, record_url
+
+    if dataset is None or not dataset.is_synchronized():
+        return None
+    if dataset.has_doi():
+        landing = landing_path(dataset)
+    else:
+        landing = urlsplit(record_url(dataset)).path
+    return f"{landing.rstrip('/')}/files/"
 
 
 class HubfileService(BaseService):
@@ -277,15 +297,11 @@ class HubfileService(BaseService):
         """Compute the SHA256 hash of the file."""
         return sha256_of(filepath)
 
-    def get_hubfile_url(self, hubfile: Hubfile) -> str:
-        dataset = self.get_dataset_by_hubfile(hubfile)
-        ds_meta = dataset.ds_meta_data
-        if not ds_meta or not ds_meta.dataset_doi:
-            return None
-
-        path = f"/doi/{ds_meta.dataset_doi}/files/{hubfile.name}"
-
-        return path
+    def get_hubfile_url(self, hubfile: Hubfile) -> str | None:
+        """The page of ``hubfile`` under its dataset's landing, or None for
+        a file of a draft (files_path)."""
+        path = files_path(self.get_dataset_by_hubfile(hubfile))
+        return f"{path}{quote(hubfile.name)}" if path else None
 
     def calculate_checksum(self, filepath: str) -> str:
         return self._calculate_checksum(filepath)

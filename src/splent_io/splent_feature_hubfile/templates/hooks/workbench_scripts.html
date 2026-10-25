@@ -78,7 +78,7 @@
         max-width: none !important;
     }
     .col-collapsed .panel-header-actions,
-    .col-collapsed #workbench-uvl-size {
+    .col-collapsed #workbench-file-size {
         display: none !important;
     }
 
@@ -123,23 +123,23 @@
        itself communicates action; caret would look cramped in a 30×30 square). */
     .panel-header-actions .dropdown-toggle::after { display: none; }
 
-    /* Model picker — styled as a split pill "MODEL | file name" so it reads as a browser, not a label.
+    /* File picker — styled as a split pill "FILE | file name" so it reads as a browser, not a label.
        The black tag + magnifier icon already communicates "clickable browser", so hide Bootstrap's
        default dropdown caret (it was bleeding into the tag's rounded corner as a weird black teardrop). */
-    .model-picker-btn { min-height: 31px; width: 100%; }
+    .file-picker-btn { min-height: 31px; width: 100%; }
     @media (min-width: 768px) {
-        .model-picker-btn { width: auto; min-width: 300px; }
+        .file-picker-btn { width: auto; min-width: 300px; }
     }
-    .model-picker-menu { width: 340px; max-width: 90vw; }
-    .model-picker-search { padding-left: 2.25rem; }
-    .model-picker-search-icon {
+    .file-picker-menu { width: 340px; max-width: 90vw; }
+    .file-picker-search { padding-left: 2.25rem; }
+    .file-picker-search-icon {
         position: absolute; top: 50%; left: 0.75rem; transform: translateY(-50%);
         width: 14px; height: 14px; pointer-events: none;
     }
-    .model-picker-btn.dropdown-toggle::after { display: none; }
-    .model-picker-tag { background: #18181b; letter-spacing: 0.04em; font-size: 0.72rem; }
-    .model-picker-name { background: transparent; padding-right: 2rem; position: relative; }
-    .model-picker-name::after {
+    .file-picker-btn.dropdown-toggle::after { display: none; }
+    .file-picker-tag { background: #18181b; letter-spacing: 0.04em; font-size: 0.72rem; }
+    .file-picker-name { background: transparent; padding-right: 2rem; position: relative; }
+    .file-picker-name::after {
         content: "";
         position: absolute;
         right: 0.9rem;
@@ -151,25 +151,25 @@
         opacity: 0.55;
         transform: translateY(-50%);
     }
-    .model-picker-btn:hover .model-picker-name { background: rgba(127,127,127,0.08); }
+    .file-picker-btn:hover .file-picker-name { background: rgba(127,127,127,0.08); }
 
-    /* Model picker */
-    .model-picker-list { max-height: 360px; overflow-y: auto; }
-    .model-picker-list .model-picker-item {
+    /* File picker */
+    .file-picker-list { max-height: 360px; overflow-y: auto; }
+    .file-picker-list .file-picker-item {
         display: flex; align-items: center; justify-content: space-between;
         padding: 6px 10px; border-radius: 6px; cursor: pointer;
         font-family: monospace; font-size: 0.85rem;
     }
-    .model-picker-list .model-picker-item:hover,
-    .model-picker-list .model-picker-item.active-row { background: rgba(127, 127, 127, 0.12); }
-    .model-picker-list .model-picker-item.current { font-weight: 600; color: var(--bs-primary); }
-    .model-picker-list .model-picker-empty { padding: 10px; text-align: center; font-size: 0.85rem; color: #9ca3af; }
+    .file-picker-list .file-picker-item:hover,
+    .file-picker-list .file-picker-item.active-row { background: rgba(127, 127, 127, 0.12); }
+    .file-picker-list .file-picker-item.current { font-weight: 600; color: var(--bs-primary); }
+    .file-picker-list .file-picker-empty { padding: 10px; text-align: center; font-size: 0.85rem; color: #9ca3af; }
 
     /* AdminKit slides every open .dropdown-menu in with a transform animation
        that fills forwards, and an animated transform beats the inline one
        Popper places the menu with: the menu would open over its own button.
        The workbench's menus fade in instead. */
-    .dropdown .dropdown-menu.model-picker-menu.show[data-popper-placement],
+    .dropdown .dropdown-menu.file-picker-menu.show[data-popper-placement],
     .dropdown #workbench-export-menu.dropdown-menu.show[data-popper-placement] {
         animation-name: workbench-menu-fade;
     }
@@ -186,13 +186,13 @@
 
     /* Skeleton overlays */
     .factlabel-skeleton { padding: 0.5rem 0; }
-    .uvl-skeleton { min-height: 360px; }
-    .uvl-skeleton .skeleton-line { font-family: monospace; }
+    .workbench-skeleton { min-height: 360px; }
+    .workbench-skeleton .skeleton-line { font-family: monospace; }
     .workbench-panels .CodeMirror.is-loading { visibility: hidden; }
     /* Overlay the skeleton on top of the (hidden) CodeMirror so the
        panel doesn't double its height while the file is loading. */
-    .panel-section[data-panel-key="uvl"] .panel-body { min-height: 360px; }
-    .panel-section[data-panel-key="uvl"] #uvlSkeleton {
+    .workbench-file-panel .panel-body { min-height: 360px; }
+    .workbench-file-panel #workbench-skeleton {
         position: absolute; inset: 0; z-index: 2;
     }
 </style>
@@ -205,7 +205,7 @@
 // ---------- Static workbench state ----------
 const WORKBENCH = window.WORKBENCH = {
     datasetId: {{ dataset.id }},
-    models: [
+    files: [
         {% for f in hubfiles %}
         {
             id: {{ f.id }},
@@ -213,8 +213,9 @@ const WORKBENCH = window.WORKBENCH = {
             directoryPath: {{ f.directory_path | tojson }},
             relativePath: {{ f.relative_path | tojson }},
             sizeHuman: {{ f.get_formatted_size() | tojson }},
-            doiViewUrl: {% if dataset.ds_meta_data.dataset_doi %}{{ url_for('hubfile.view_uvl_with_doi', doi=dataset.ds_meta_data.dataset_doi, filename=f.name) | tojson }}{% else %}null{% endif %},
-            unsyncViewUrl: {% if not dataset.ds_meta_data.dataset_doi %}{{ url_for('hubfile.view_unsynchronized_file', dataset_id=dataset.id, file_id=f.id) | tojson }}{% else %}null{% endif %},
+            {# Its page: under the dataset's landing once it is published,
+               its owner's view of the draft until then. #}
+            viewUrl: {{ ((files_path ~ f.name | urlencode) if files_path else url_for('hubfile.view_unsynchronized_file', dataset_id=dataset.id, file_id=f.id)) | tojson }},
             downloadUrl: {{ url_for('hubfile.download_file', file_id=f.id) | tojson }},
             {# How it is shown: its CodeMirror mode, the logo and the name of
                its format (hubfile.workbench.file_view). #}
@@ -228,8 +229,14 @@ const WORKBENCH = window.WORKBENCH = {
         {% endfor %}
     ],
     datasetTitle: {{ dataset.ds_meta_data.title | tojson }},
-    initialFileId: {% if selected_file %}{{ selected_file.id }}{% else %}null{% endif %}
+    initialFileId: {% if selected_file %}{{ selected_file.id }}{% else %}null{% endif %},
+    // The key of the file's panel, and where the collapsed panels are
+    // remembered (hooks.workbench_panel).
+    panelKey: {{ panel.key | tojson }},
+    panelStorage: {{ panel.storage | tojson }}
 };
+// The name the side panels of factlabel 0.6 and uvl 0.2 read the files by.
+WORKBENCH.models = WORKBENCH.files;
 
 // A feather icon as markup, for the HTML this script builds after the
 // shell's feather.replace() has run over the page.
@@ -240,23 +247,22 @@ function icon(name, size, extraClass) {
     return feather.icons[name].toSvg(attrs);
 }
 
-// The editor's instance keeps uvlhub's name, as the panel's ids do.
-let uvlEditorInstance = null;
+let editor = null;
 let currentFileId = WORKBENCH.initialFileId;
 // For the side panels of the domain features.
 window.workbenchCurrentFileId = () => currentFileId;
 let keyboardActiveIndex = -1;
 
 document.addEventListener('DOMContentLoaded', function () {
-    if (document.querySelector('#uvlEditor')) {
-        initUvlEditor();
+    if (document.querySelector('#workbench-editor')) {
+        initEditor();
         initPanelToggles();
-        initModelPicker();
+        initFilePicker();
         renderFileTree();
         initPrevNext();
         initActionButtons();
         if (currentFileId) {
-            applyFileUi(findModel(currentFileId));
+            applyFileUi(findFile(currentFileId));
             fetchAndApplyContent(currentFileId);
         }
     }
@@ -268,17 +274,17 @@ const PLAIN_THRESHOLD_BYTES = 1024 * 1024; // 1 MB: above this, skip syntax high
 
 // The CodeMirror mode of a file, from how its feature shows it (view.mode),
 // when CodeMirror knows that mode; plain text otherwise.
-function modeOf(model) {
-    const mode = model && model.view ? model.view.mode : null;
+function modeOf(file) {
+    const mode = file && file.view ? file.view.mode : null;
     return mode && window.CodeMirror && CodeMirror.modes[mode] ? mode : null;
 }
 
-function initUvlEditor() {
-    const ta = document.getElementById('uvlEditor');
+function initEditor() {
+    const ta = document.getElementById('workbench-editor');
     if (!ta || !window.CodeMirror) return;
     ta.classList.remove('d-none');
-    uvlEditorInstance = CodeMirror.fromTextArea(ta, {
-        mode: modeOf(findModel(currentFileId)),
+    editor = CodeMirror.fromTextArea(ta, {
+        mode: modeOf(findFile(currentFileId)),
         lineNumbers: true,
         readOnly: true,
         tabSize: 2,
@@ -289,38 +295,43 @@ function initUvlEditor() {
     });
     // Hide CodeMirror until the async fetch lands content; the skeleton
     // (rendered visible by the template) carries the visual.
-    if (currentFileId) setUvlLoading(true);
+    if (currentFileId) setLoading(true);
 }
 
-function applyUvlContent(text, model) {
-    if (!uvlEditorInstance) {
-        setUvlLoading(false);
+function applyContent(text, file) {
+    if (!editor) {
+        setLoading(false);
         return;
     }
     const big = (text || '').length > PLAIN_THRESHOLD_BYTES;
-    uvlEditorInstance.setOption('mode', big ? null : modeOf(model));
+    editor.setOption('mode', big ? null : modeOf(file));
     // Defer setValue so the loading skeleton paints first; CodeMirror's
     // setValue can block the main thread for several seconds on large files.
     setTimeout(() => {
         try {
-            if (uvlEditorInstance) {
-                uvlEditorInstance.setValue(text || '');
-                uvlEditorInstance.refresh();
+            if (editor) {
+                editor.setValue(text || '');
+                editor.refresh();
             }
         } finally {
-            setUvlLoading(false);
+            setLoading(false);
         }
     }, 0);
 }
 
 // ---------- Panel collapsing ----------
+// Where the state of a panel is remembered, under the prefix the hub's file
+// type names (uvl keeps uvlhub's).
+function panelStorageKey(key) {
+    return `${WORKBENCH.panelStorage}.panel.${key}.collapsed`;
+}
+
 function initPanelToggles() {
     // Every panel on the page (the file's, and whatever side panel a domain
     // feature added) can be collapsed; the state is remembered per panel.
     const keys = [...document.querySelectorAll('.panel-section[data-panel-key]')].map(el => el.dataset.panelKey);
     keys.forEach(key => {
-        const storageKey = `uvlhub.wb.panel.${key}.collapsed`;
-        if (localStorage.getItem(storageKey) === '1') setPanelCollapsed(key, true, { persist: false });
+        if (localStorage.getItem(panelStorageKey(key)) === '1') setPanelCollapsed(key, true, { persist: false });
     });
 
     document.querySelectorAll('.panel-toggle').forEach(btn => {
@@ -348,14 +359,14 @@ function setPanelCollapsed(key, collapsed, opts) {
     if (colEl) colEl.classList.toggle('col-collapsed', collapsed);
 
     if (opts.persist !== false) {
-        localStorage.setItem(`uvlhub.wb.panel.${key}.collapsed`, collapsed ? '1' : '0');
+        localStorage.setItem(panelStorageKey(key), collapsed ? '1' : '0');
     }
 
-    if (!collapsed && key === 'uvl' && uvlEditorInstance) {
-        setTimeout(() => uvlEditorInstance.refresh(), 0);
-    } else if (key !== 'uvl' && uvlEditorInstance) {
+    if (!collapsed && key === WORKBENCH.panelKey && editor) {
+        setTimeout(() => editor.refresh(), 0);
+    } else if (key !== WORKBENCH.panelKey && editor) {
         // The file's panel gains or loses breathing room; let CodeMirror remeasure.
-        setTimeout(() => uvlEditorInstance.refresh(), 0);
+        setTimeout(() => editor.refresh(), 0);
     }
     // The panel's owner re-renders it when it opens again.
     document.dispatchEvent(new CustomEvent('workbench:panel-toggled', {
@@ -363,11 +374,11 @@ function setPanelCollapsed(key, collapsed, opts) {
     }));
 }
 
-// ---------- Model picker ----------
-function initModelPicker() {
-    const listEl = document.getElementById('model-picker-list');
-    const searchEl = document.getElementById('model-picker-search');
-    const toggleEl = document.getElementById('model-picker-toggle');
+// ---------- File picker ----------
+function initFilePicker() {
+    const listEl = document.getElementById('file-picker-list');
+    const searchEl = document.getElementById('file-picker-search');
+    const toggleEl = document.getElementById('file-picker-toggle');
 
     renderPickerList('');
 
@@ -376,7 +387,7 @@ function initModelPicker() {
         renderPickerList(e.target.value.trim().toLowerCase());
     });
     searchEl.addEventListener('keydown', e => {
-        const items = listEl.querySelectorAll('.model-picker-item');
+        const items = listEl.querySelectorAll('.file-picker-item');
         if (!items.length) return;
         if (e.key === 'ArrowDown') {
             e.preventDefault();
@@ -389,7 +400,7 @@ function initModelPicker() {
         } else if (e.key === 'Enter' && keyboardActiveIndex >= 0) {
             e.preventDefault();
             const id = parseInt(items[keyboardActiveIndex].dataset.fileId, 10);
-            selectModel(id);
+            selectFile(id);
             bootstrap.Dropdown.getInstance(toggleEl)?.hide();
         }
     });
@@ -412,13 +423,13 @@ function initModelPicker() {
 }
 
 function renderPickerList(filter) {
-    const listEl = document.getElementById('model-picker-list');
+    const listEl = document.getElementById('file-picker-list');
     const filtered = !filter
-        ? WORKBENCH.models
-        : WORKBENCH.models.filter(m => (m.relativePath || m.name).toLowerCase().includes(filter));
+        ? WORKBENCH.files
+        : WORKBENCH.files.filter(m => (m.relativePath || m.name).toLowerCase().includes(filter));
 
     if (!filtered.length) {
-        listEl.innerHTML = '<div class="model-picker-empty">No matches.</div>';
+        listEl.innerHTML = '<div class="file-picker-empty">No matches.</div>';
         return;
     }
 
@@ -433,12 +444,12 @@ function renderPickerList(filter) {
 
     listEl.innerHTML = sortedKeys.map(key => {
         const header = key
-            ? `<div class="model-picker-folder text-muted small fw-bold px-2 pt-2 pb-1">
+            ? `<div class="file-picker-folder text-muted small fw-bold px-2 pt-2 pb-1">
                    ${icon('folder', 12, 'me-1')}${escapeHtml(key)}
                </div>`
             : '';
         const rows = groups.get(key).map(m => `
-            <div class="model-picker-item ${m.id === currentFileId ? 'current' : ''}" data-file-id="${m.id}">
+            <div class="file-picker-item ${m.id === currentFileId ? 'current' : ''}" data-file-id="${m.id}">
                 <span class="text-truncate" title="${escapeAttr(m.relativePath || m.name)}">${escapeHtml(m.name)}</span>
                 <span class="text-muted ms-2 small">${escapeHtml(m.sizeHuman)}</span>
             </div>
@@ -446,19 +457,19 @@ function renderPickerList(filter) {
         return header + rows;
     }).join('');
 
-    listEl.querySelectorAll('.model-picker-item').forEach(el => {
+    listEl.querySelectorAll('.file-picker-item').forEach(el => {
         el.addEventListener('click', () => {
             const id = parseInt(el.dataset.fileId, 10);
-            selectModel(id);
-            bootstrap.Dropdown.getInstance(document.getElementById('model-picker-toggle'))?.hide();
+            selectFile(id);
+            bootstrap.Dropdown.getInstance(document.getElementById('file-picker-toggle'))?.hide();
         });
     });
 }
 
 // ---------- File tree (folder structure) ----------
-function buildFileTree(models) {
+function buildFileTree(files) {
     const root = { folders: new Map(), files: [] };
-    models.forEach(m => {
+    files.forEach(m => {
         const parts = (m.directoryPath || '').split('/').filter(Boolean);
         let node = root;
         parts.forEach(part => {
@@ -501,11 +512,11 @@ function renderTreeNode(node) {
 function renderFileTree() {
     const treeEl = document.getElementById('file-tree');
     if (!treeEl) return;
-    treeEl.innerHTML = `<ul>${renderTreeNode(buildFileTree(WORKBENCH.models))}</ul>`;
+    treeEl.innerHTML = `<ul>${renderTreeNode(buildFileTree(WORKBENCH.files))}</ul>`;
 
     treeEl.querySelectorAll('.tree-file').forEach(el => {
         el.querySelector('.tree-row').addEventListener('click', () => {
-            selectModel(parseInt(el.dataset.fileId, 10));
+            selectFile(parseInt(el.dataset.fileId, 10));
         });
     });
     treeEl.querySelectorAll('[data-toggle-folder]').forEach(el => {
@@ -518,22 +529,22 @@ function renderFileTree() {
 
 // ---------- Prev / Next ----------
 function initPrevNext() {
-    document.getElementById('workbench-prev').addEventListener('click', () => stepModel(-1));
-    document.getElementById('workbench-next').addEventListener('click', () => stepModel(+1));
+    document.getElementById('workbench-prev').addEventListener('click', () => stepFile(-1));
+    document.getElementById('workbench-next').addEventListener('click', () => stepFile(+1));
 }
 
-function stepModel(delta) {
-    const idx = WORKBENCH.models.findIndex(m => m.id === currentFileId);
+function stepFile(delta) {
+    const idx = WORKBENCH.files.findIndex(m => m.id === currentFileId);
     if (idx === -1) return;
-    const next = WORKBENCH.models[(idx + delta + WORKBENCH.models.length) % WORKBENCH.models.length];
-    selectModel(next.id);
+    const next = WORKBENCH.files[(idx + delta + WORKBENCH.files.length) % WORKBENCH.files.length];
+    selectFile(next.id);
 }
 
 // ---------- Actions ----------
 function initActionButtons() {
-    document.getElementById('workbench-copy-uvl').addEventListener('click', (e) => {
+    document.getElementById('workbench-copy').addEventListener('click', (e) => {
         const btn = e.currentTarget;
-        const content = uvlEditorInstance ? uvlEditorInstance.getValue() : '';
+        const content = editor ? editor.getValue() : '';
         navigator.clipboard.writeText(content).then(() => flashCopyFeedback(btn));
     });
 
@@ -542,9 +553,9 @@ function initActionButtons() {
         if (!a) return;
         e.preventDefault();
         const fmt = a.dataset.export;
-        const model = findModel(currentFileId);
-        if (!model) return;
-        const url = (model.exportUrls || {})[fmt];
+        const file = findFile(currentFileId);
+        if (!file) return;
+        const url = (file.exportUrls || {})[fmt];
         if (url) window.location.href = url;
     });
 
@@ -566,32 +577,32 @@ function flashCopyFeedback(btn) {
     }, 1500);
 }
 
-// ---------- Model selection + fetch ----------
-function findModel(id) { return WORKBENCH.models.find(m => m.id === id); }
+// ---------- File selection + fetch ----------
+function findFile(id) { return WORKBENCH.files.find(m => m.id === id); }
 
-function selectModel(fileId) {
-    const model = findModel(fileId);
-    if (!model) return;
+function selectFile(fileId) {
+    const file = findFile(fileId);
+    if (!file) return;
     currentFileId = fileId;
-    applyFileUi(model);
+    applyFileUi(file);
     fetchAndApplyContent(fileId);
-    pushHistoryFor(model);
+    pushHistoryFor(file);
 }
 
-function applyFileUi(model) {
-    if (!model) return;
-    document.getElementById('model-picker-current').textContent = model.name;
-    const idx = WORKBENCH.models.findIndex(m => m.id === model.id);
-    document.getElementById('workbench-counter').textContent = `${idx + 1} / ${WORKBENCH.models.length}`;
-    const sizeEl = document.getElementById('workbench-uvl-size');
-    if (sizeEl) sizeEl.textContent = model.sizeHuman;
-    document.title = `${model.name} · ${WORKBENCH.datasetTitle}`;
-    applyView(model);
+function applyFileUi(file) {
+    if (!file) return;
+    document.getElementById('file-picker-current').textContent = file.name;
+    const idx = WORKBENCH.files.findIndex(m => m.id === file.id);
+    document.getElementById('workbench-counter').textContent = `${idx + 1} / ${WORKBENCH.files.length}`;
+    const sizeEl = document.getElementById('workbench-file-size');
+    if (sizeEl) sizeEl.textContent = file.sizeHuman;
+    document.title = `${file.name} · ${WORKBENCH.datasetTitle}`;
+    applyView(file);
 
     const treeEl = document.getElementById('file-tree');
     if (treeEl) {
         treeEl.querySelectorAll('.tree-file.current').forEach(el => el.classList.remove('current'));
-        const row = treeEl.querySelector(`.tree-file[data-file-id="${model.id}"]`);
+        const row = treeEl.querySelector(`.tree-file[data-file-id="${file.id}"]`);
         if (row) { row.classList.add('current'); row.scrollIntoView({ block: 'nearest' }); }
     }
 }
@@ -599,8 +610,8 @@ function applyFileUi(model) {
 // The logo and the name of the open file's format, and the exports and the
 // buttons bound to a format (data-workbench-format), each shown only on a
 // file that has it among its export URLs (hubfile.workbench.file_urls).
-function applyView(model) {
-    const view = model.view || {};
+function applyView(file) {
+    const view = file.view || {};
     const logo = document.getElementById('workbench-file-logo');
     const label = document.getElementById('workbench-file-label');
     if (logo) {
@@ -614,7 +625,7 @@ function applyView(model) {
     }
     const fileExport = document.getElementById('workbench-export-file');
     if (fileExport) fileExport.textContent = view.label || 'File';
-    const urls = model.exportUrls || {};
+    const urls = file.exportUrls || {};
     document.querySelectorAll('#workbench-export-menu [data-export]').forEach(a => {
         (a.closest('li') || a).classList.toggle('d-none', !urls[a.dataset.export]);
     });
@@ -625,13 +636,13 @@ function applyView(model) {
 
 function fetchAndApplyContent(fileId) {
     const url = `/hubfiles/${fileId}/workbench-content`;
-    setUvlLoading(true);
+    setLoading(true);
     // Side panels show their own loading state.
     document.dispatchEvent(new CustomEvent('workbench:loading', { detail: { fileId } }));
     fetch(url, { credentials: 'same-origin' })
         .then(r => r.ok ? r.json() : Promise.reject(r.status))
         .then(data => {
-            applyUvlContent(data.content || '', findModel(fileId));
+            applyContent(data.content || '', findFile(fileId));
             // Links the domain features put in the panels follow the file,
             // and a file without the field they read has none.
             document.querySelectorAll('[data-workbench-href]').forEach(a => {
@@ -643,30 +654,29 @@ function fetchAndApplyContent(fileId) {
         })
         .catch(err => {
             console.error('workbench fetch error', err);
-            applyUvlContent(`[Error loading file: ${err}]`, null);
+            applyContent(`[Error loading file: ${err}]`, null);
             document.dispatchEvent(new CustomEvent('workbench:content', { detail: { fileId, data: null, error: err } }));
         });
 }
 
-function setUvlLoading(loading) {
-    const sk = document.getElementById('uvlSkeleton');
+function setLoading(loading) {
+    const sk = document.getElementById('workbench-skeleton');
     if (sk) sk.classList.toggle('d-none', !loading);
     const cm = document.querySelector('.workbench-panels .CodeMirror');
     if (cm) cm.classList.toggle('is-loading', loading);
 }
 
-function pushHistoryFor(model) {
-    const target = model.doiViewUrl || model.unsyncViewUrl;
-    if (target) history.pushState({ fileId: model.id }, '', target);
+function pushHistoryFor(file) {
+    if (file.viewUrl) history.pushState({ fileId: file.id }, '', file.viewUrl);
 }
 
 window.addEventListener('popstate', (e) => {
     if (e.state && e.state.fileId) {
-        const model = findModel(e.state.fileId);
-        if (model) {
-            currentFileId = model.id;
-            applyFileUi(model);
-            fetchAndApplyContent(model.id);
+        const file = findFile(e.state.fileId);
+        if (file) {
+            currentFileId = file.id;
+            applyFileUi(file);
+            fetchAndApplyContent(file.id);
         }
     }
 });

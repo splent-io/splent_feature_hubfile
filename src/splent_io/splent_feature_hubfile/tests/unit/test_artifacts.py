@@ -226,6 +226,26 @@ def test_the_limits_of_the_upload_come_from_the_types(registry):
     assert limits["request_max_bytes"] == 100 * 1024 * 1024 + artifacts.REQUEST_MARGIN
 
 
+def test_a_hub_that_unpacks_no_zip_takes_one_as_a_file(registry):
+    """HUBFILE_UNPACK_ARCHIVES false: a ZIP is no container, so the zone
+    takes none as one, and a type that takes any file takes it."""
+    kept = {
+        **CONFIG,
+        "HUBFILE_UNPACK_ARCHIVES": False,
+        "HUBFILE_FILE_EXTENSIONS": ["*"],
+        "HUBFILE_FILE_MAX_SIZE": 20 * 1024 * 1024,
+    }
+
+    limits = registry.upload_limits(kept)
+
+    assert registry.is_archive("data.zip", CONFIG)
+    assert not registry.is_archive("data.zip", kept)
+    assert registry.type_for("data.zip", kept).name == "file"
+    assert limits["archive"]["extensions"] == []
+    # The ZIP's limit is no file's any more: the largest is the types'.
+    assert limits["request_max_bytes"] == 20 * 1024 * 1024 + artifacts.REQUEST_MARGIN
+
+
 def test_a_limit_left_out_keeps_the_apps_cap(registry):
     limits = registry.upload_limits({**CONFIG, "HUBFILE_ZIP_MAX_SIZE": None})
 

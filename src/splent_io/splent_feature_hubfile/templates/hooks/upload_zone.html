@@ -8,8 +8,11 @@
    preloaded: the files already staged in it, which dataset's import from a
    URL wrote ([{name, part, size}]).
    limits: what the zone takes, each type with its extensions and its
-   largest file, and a ZIP's (artifacts.upload_limits): the zone's checks
-   and the text below come from them, as the server's do.
+   largest file, and a ZIP's (artifacts.upload_limits), whose extensions are
+   none when the hub unpacks no ZIP: the zone's checks and the text below
+   come from them, as the server's do.
+   github_path: what the GitHub import's path suggests, a file of the hub's
+   and its folder (hooks.workbench_panel).
 
    The addresses, the upload, the limits and the CSRF token travel as data
    attributes, so the script names no route and needs no global of the
@@ -17,9 +20,10 @@
 {%- set extensions = [] -%}
 {%- for kind in limits.types %}{% for extension in kind.extensions %}{% set _ = extensions.append(extension) %}{% endfor %}{% endfor -%}
 {%- set takes_any = '*' in extensions -%}
+{%- set unpacks = limits.archive.extensions | length > 0 -%}
 <link rel="stylesheet" href="{{ url_for('hubfile.assets', subfolder='css', filename='hubfile.css') }}">
 <div class="hubfile-upload"
-     id="uvl_dropzone"
+     id="hubfile_dropzone"
      data-hubfile-upload
      data-upload-url="{{ url_for('hubfile.upload_file') }}"
      data-delete-url="{{ url_for('hubfile.delete') }}"
@@ -34,7 +38,7 @@
         {% if not extensions %}
         <p class="mb-0">This site takes no files yet.</p>
         {% else %}
-        <p class="mb-3">Drop {{ 'files' if takes_any else extensions | join(', ') ~ ' files' }} or a .zip here, or attach them.</p>
+        <p class="mb-3">Drop {{ 'files' if takes_any else extensions | join(', ') ~ ' files' }}{% if unpacks %} or a .zip{% endif %} here, or attach them.</p>
         <div class="d-flex flex-wrap justify-content-center gap-2">
             <button type="button" class="btn btn-sm btn-primary" data-hubfile-select>Attach files</button>
             <button type="button" class="btn btn-sm btn-outline-danger" id="clear-all-btn" data-hubfile-clear hidden>Clear all</button>
@@ -45,8 +49,10 @@
             {{- ',' if not loop.first and not loop.last else (' or' if not loop.first) }}
             {{ 'any file' if '*' in kind.extensions else kind.extensions | join(', ') ~ ' files' }}
             {%- if kind.max_bytes %} ({{ size_text(kind.max_bytes) }} at most each){% endif %}
-            {%- endfor %}, or a .zip containing folders
+            {%- endfor %}
+            {%- if unpacks %}, or a .zip containing folders
             {%- if limits.archive.max_bytes %} ({{ size_text(limits.archive.max_bytes) }} at most){% endif %} - the folder structure inside the zip is kept in your dataset.
+            {%- else %}.{% endif %}
         </p>
         {% endif %}
     </div>
@@ -73,7 +79,7 @@
             </div>
             <div class="col-md-6">
                 <label class="form-label" for="github_path">Path (file or folder) <span class="text-danger" aria-hidden="true">*</span></label>
-                <input type="text" id="github_path" class="form-control" placeholder="models/feature.uvl or models/" />
+                <input type="text" id="github_path" class="form-control" placeholder="{{ github_path }}" />
             </div>
         </div>
 

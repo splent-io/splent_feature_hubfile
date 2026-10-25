@@ -41,7 +41,7 @@ description = "The files of a dataset, of any type a hub takes: their registry o
 archetype = "full"
 
 [tool.splent.contract.provides]
-routes     = ["/datasets/unsynchronized/<int:dataset_id>/files/<int:file_id>", "/doi/<path:doi>/files/<string:filename>", "/doi/<path:doi>/files/raw/<path:filename>", "/doi/<path:doi>/files/raw/<path:filename>/", "/hubfile/clear_temp", "/hubfile/delete", "/hubfile/list-github-files", "/hubfile/upload", "/hubfile/upload-github", "/hubfiles/<int:file_id>/workbench-content", "/hubfiles/download/<int:file_id>", "/hubfiles/raw/<int:file_id>/<path:filename>"]
+routes     = ["/datasets/unsynchronized/<int:dataset_id>/files/<int:file_id>", "/doi/<path:doi>/files/<string:filename>", "/doi/<path:doi>/files/raw/<path:filename>", "/doi/<path:doi>/files/raw/<path:filename>/", "/hubfile/clear_temp", "/hubfile/delete", "/hubfile/list-github-files", "/hubfile/upload", "/hubfile/upload-github", "/hubfiles/<int:file_id>/workbench-content", "/hubfiles/download/<int:file_id>", "/hubfiles/raw/<int:file_id>/<path:filename>", "/records/<string:public_id>/files/<string:filename>", "/records/<string:public_id>/files/raw/<path:filename>"]
 blueprints = ["hubfile_bp"]
 models     = ["Hubfile", "HubfileAlias", "HubfileDownloadRecord", "HubfileViewRecord", "StagedFile", "UploadSession"]
 commands   = ["storage-migrate", "uploads-cleanup"]
@@ -56,8 +56,8 @@ storage-migrate = { usage = "[OPTIONS]", help = "Move the files of the old layou
 uploads-cleanup = { usage = "[OPTIONS]", help = "Remove the expired uploads under way and the old temporaries." }
 
 [tool.splent.contract.requires]
-features = ["auth", "dataset>=0.4.0"]
-env_vars = ["HUBFILE_FILE_EXTENSIONS", "HUBFILE_FILE_MAX_SIZE", "HUBFILE_MAX_FILES", "HUBFILE_MAX_UNZIPPED_BYTES", "HUBFILE_MAX_ZIP_RATIO", "HUBFILE_STORAGE_BACKEND", "HUBFILE_STORAGE_ROOT", "HUBFILE_TASKS_MODE", "HUBFILE_UPLOAD_EXPIRY_HOURS", "HUBFILE_ZIP_MAX_SIZE"]
+features = ["auth", "dataset>=0.10.0"]
+env_vars = ["HUBFILE_FILE_EXTENSIONS", "HUBFILE_FILE_MAX_SIZE", "HUBFILE_MAX_FILES", "HUBFILE_MAX_UNZIPPED_BYTES", "HUBFILE_MAX_ZIP_RATIO", "HUBFILE_STORAGE_BACKEND", "HUBFILE_STORAGE_ROOT", "HUBFILE_TASKS_MODE", "HUBFILE_UNPACK_ARCHIVES", "HUBFILE_UPLOAD_EXPIRY_HOURS", "HUBFILE_ZIP_MAX_SIZE"]
 signals  = ["user-deleting"]
 
 [tool.splent.contract.extensible]
@@ -100,6 +100,10 @@ HUBFILE_UPLOAD_EXPIRY_HOURS = 24
 # (uvl's UVL models) are taken.
 HUBFILE_FILE_EXTENSIONS = []
 HUBFILE_FILE_MAX_SIZE = "20M"
+# Whether a ZIP that comes in is unpacked into the files it holds, its
+# folders kept. False keeps a ZIP as a file, which a type has to take
+# (["*"] does), within that type's largest file.
+HUBFILE_UNPACK_ARCHIVES = true
 # The largest ZIP an upload takes, before it unpacks. The upload's request
 # cap, the zone's limit and its help text come from it and from the largest
 # file of each type.
@@ -127,6 +131,7 @@ HUBFILE_STORAGE_BACKEND = { type = "enum", choices = ["local"], bind = "deploy",
 HUBFILE_UPLOAD_EXPIRY_HOURS = { type = "int", min = 1, bind = "deploy", help = "Hours an upload under way, and any other temporary, lasts before it is swept." }
 HUBFILE_FILE_EXTENSIONS = { type = "list", pattern = "\\*|\\.?[A-Za-z0-9][A-Za-z0-9._-]*", bind = "derivation", help = "Extensions of the generic file type, [\"*\"] for any file. Empty takes none." }
 HUBFILE_FILE_MAX_SIZE = { type = "size", bind = "derivation", help = "Largest file of the generic type, as 20M, 1G or a number of bytes. 0 means no limit." }
+HUBFILE_UNPACK_ARCHIVES = { type = "bool", bind = "derivation", help = "Whether an uploaded ZIP is unpacked into its files. False keeps it as a file of the type that takes it." }
 HUBFILE_ZIP_MAX_SIZE = { type = "size", bind = "derivation", help = "Largest ZIP an upload takes, before it unpacks. 0 means no limit." }
 HUBFILE_MAX_UNZIPPED_BYTES = { type = "int", min = 1, bind = "derivation", help = "Most bytes the ZIPs of one upload may unpack to." }
 HUBFILE_MAX_FILES = { type = "int", min = 1, bind = "derivation", help = "Most files the ZIPs of one upload may hold." }

@@ -156,6 +156,25 @@ def test_one_refused_file_refuses_the_whole_zip(uploads, user, takes_models):
     assert StagedFile.query.count() == 0
 
 
+def test_a_hub_that_unpacks_no_zip_keeps_it_as_a_file(
+    uploads, user, takes_models, monkeypatch, test_app
+):
+    """HUBFILE_UNPACK_ARCHIVES false: a ZIP is staged as it came, when a
+    type takes it, and refused like any other file when none does."""
+    monkeypatch.setitem(test_app.config, "HUBFILE_UNPACK_ARCHIVES", False)
+    upload = uploads.open(user)
+    data = _zip({"a.uvl": MODEL, "dir/b.uvl": MODEL})
+
+    with pytest.raises(UploadError, match="models.zip is not a file this hub takes"):
+        uploads.stage_bytes(upload, "z1", "models.zip", data)
+
+    monkeypatch.setitem(test_app.config, "TEST_MODEL_EXTENSIONS", [".uvl", ".zip"])
+    monkeypatch.setitem(test_app.config, "TEST_MODEL_MAX_SIZE", 64 * 1024)
+    [staged] = uploads.stage_bytes(upload, "z2", "models.zip", data)
+
+    assert (staged.relative_path, staged.size) == ("models.zip", len(data))
+
+
 def test_a_zip_with_nothing_the_hub_takes_is_refused(uploads, user):
     upload = uploads.open(user)
 

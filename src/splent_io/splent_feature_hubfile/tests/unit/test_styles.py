@@ -2,7 +2,7 @@
 
 AdminKit slides every open .dropdown-menu in with a transform animation that
 fills forwards, which beats the inline transform Popper places a menu with.
-The workbench's menus (the model picker and the export menu) swap it for one
+The workbench's menus (the file picker and the export menu) swap it for one
 that moves nothing, or they open over their own buttons. Their styles are
 written in templates/hooks/workbench_scripts.html.
 """
@@ -28,7 +28,7 @@ def test_the_menus_popper_places_move_nothing_as_they_open():
         re.sub(r"@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", "", style),
     )
 
-    for menu in (".model-picker-menu", "#workbench-export-menu"):
+    for menu in (".file-picker-menu", "#workbench-export-menu"):
         placed = [
             body
             for selector, body in rules

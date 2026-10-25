@@ -27,7 +27,8 @@ of it may be, and the features that know more about it add to it:
 A type whose extensions are empty takes nothing. The "file" type is off by
 default (HUBFILE_FILE_EXTENSIONS is empty); ["*"] takes any file. A ZIP is
 not a type but a container (HUBFILE_ZIP_MAX_SIZE): the files in it are taken
-one by one.
+one by one. A hub with HUBFILE_UNPACK_ARCHIVES false unpacks none, and a ZIP
+is then a file like any other, which a type takes or not.
 
 The registry is the process's, as the template hooks are: a type registered
 twice is the same type, and a validator or a handler is kept once.
@@ -238,7 +239,17 @@ def archive_formats(config=None) -> list[str]:
     ]
 
 
-def is_archive(name: str) -> bool:
+def unpacks_archives(config=None) -> bool:
+    """Whether a ZIP that comes in is unpacked into the files it holds
+    (HUBFILE_UNPACK_ARCHIVES, true by default)."""
+    return bool(_config(config).get("HUBFILE_UNPACK_ARCHIVES", True))
+
+
+def is_archive(name: str, config=None) -> bool:
+    """Whether ``name`` is a ZIP the hub unpacks. None is when the hub
+    unpacks no ZIP: a ZIP is then a file of the type that takes it."""
+    if not unpacks_archives(config):
+        return False
     lowered = (name or "").lower()
     return any(lowered.endswith(extension) for extension in ARCHIVE_EXTENSIONS)
 
@@ -292,16 +303,23 @@ def upload_limits(config=None) -> dict:
         }
         for kind in artifact_types(config)
     ]
+    # A hub that unpacks no ZIP has none to take as a container.
+    unpacks = unpacks_archives(config)
     archive = {
-        "extensions": list(ARCHIVE_EXTENSIONS),
+        "extensions": list(ARCHIVE_EXTENSIONS) if unpacks else [],
         "max_bytes": size_in_bytes(config.get("HUBFILE_ZIP_MAX_SIZE")),
     }
-    limits = [entry["max_bytes"] for entry in types] + [archive["max_bytes"]]
+    limits = [entry["max_bytes"] for entry in types]
+    if unpacks:
+        limits.append(archive["max_bytes"])
     return {
         "types": types,
         "archive": archive,
-        # None when a limit is missing: the request keeps the app's cap.
-        "request_max_bytes": (None if None in limits else max(limits) + REQUEST_MARGIN),
+        # None when a limit is missing, or there is none: the request keeps
+        # the app's cap.
+        "request_max_bytes": (
+            None if not limits or None in limits else max(limits) + REQUEST_MARGIN
+        ),
     }
 
 

@@ -17,6 +17,9 @@ from splent_framework.hooks.template_hooks import (
 )
 
 
+CSV = "station,date,mm\nSVQ,2026-10-01,3.2\n"
+
+
 def _public_file(test_client, make_user, make_dataset, make_hubfile, **kwargs):
     with test_client.application.app_context():
         user = make_user()
@@ -28,12 +31,57 @@ def _public_file(test_client, make_user, make_dataset, make_hubfile, **kwargs):
         return dataset.id, hubfile.id
 
 
+def _published_on_the_hub(test_client, make_user, make_dataset, make_hubfile):
+    """A dataset published under an identifier of the hub's own, no DOI, as
+    local_publication publishes one (its public id), with a CSV: its public
+    id and the file's id."""
+    from splent_framework.db import db
+
+    from splent_io.splent_feature_dataset.models import DatasetStatus
+
+    with test_client.application.app_context():
+        dataset = make_dataset(make_user(), doi=None)
+        hubfile = make_hubfile(dataset, name="readings.csv", content=CSV)
+        dataset.pid, dataset.pid_scheme = dataset.public_id, "local"
+        dataset.status = DatasetStatus.PUBLISHED.value
+        db.session.commit()
+        return dataset.public_id, hubfile.id
+
+
+def _public_id(test_client, dataset_id):
+    from splent_framework.db import db
+
+    from splent_io.splent_feature_dataset.models import DataSet
+
+    with test_client.application.app_context():
+        return db.session.get(DataSet, dataset_id).public_id
+
+
+def _panel_key(test_client):
+    """The key of the file's panel in this product: its one file type's."""
+    from splent_io.splent_feature_hubfile.hooks import workbench_panel
+
+    with test_client.application.app_context():
+        return workbench_panel()["key"]
+
+
 @pytest.fixture
 def isolated_hooks(monkeypatch):
     """Register hooks for one test only."""
     monkeypatch.setattr(
         template_hooks, "_hooks", {k: list(v) for k, v in template_hooks._hooks.items()}
     )
+
+
+@pytest.fixture
+def takes_any_file(isolated_artifacts, monkeypatch, test_app):
+    """A hub whose one file type is hubfile's own, which takes any file,
+    whatever types the features of the product register."""
+    artifacts = isolated_artifacts
+    for name in [name for name in artifacts._types if name != artifacts.GENERIC]:
+        del artifacts._types[name]
+    monkeypatch.setitem(test_app.config, "HUBFILE_FILE_EXTENSIONS", ["*"])
+    return artifacts
 
 
 # ── The workbench on the dataset page ────────────────────────────────────────
@@ -47,7 +95,7 @@ def test_dataset_page_shows_the_workbench(
     body = test_client.get("/doi/10.1234/test1/").data.decode()
 
     assert "No models in this dataset yet" not in body
-    assert 'id="uvlEditor"' in body
+    assert 'id="workbench-editor"' in body
     assert 'id="file-tree"' in body
     assert "2 models" in body
     # CodeMirror ships with the feature: the page asks no other site.
@@ -56,7 +104,8 @@ def test_dataset_page_shows_the_workbench(
     # Without a side panel (factlabel adds one) the file's panel takes the
     # whole width.
     if not get_template_hooks("hubfile.workbench.side_panel"):
-        assert 'class="col-lg-12 col-12 workbench-uvl-row"' in body
+        key = _panel_key(test_client)
+        assert f'class="col-lg-12 col-12 workbench-{key}-row"' in body
 
 
 def test_a_file_url_opens_that_file(test_client, make_user, make_dataset, make_hubfile):
@@ -130,7 +179,8 @@ def test_domain_features_extend_the_workbench(
     assert f'href="/ide/{file_id}"' in body
     assert 'id="legacy"' in body
     assert 'data-panel-key="extra"' in body
-    assert 'class="col-lg-7 col-12 workbench-uvl-row"' in body
+    key = _panel_key(test_client)
+    assert f'class="col-lg-7 col-12 workbench-{key}-row"' in body
     assert 'id="extra-dialog"' in body
     # Its script comes after CodeMirror and before the workbench's own.
     script = body.index(f"/* mode {dataset_id} */")
@@ -140,6 +190,52 @@ def test_domain_features_extend_the_workbench(
     assert '"mode": "pizza"' in body
     assert re.search(r'id="workbench-export-file">PIZZA<', body)
     assert content["ide_url"] == f"/ide/{file_id}"
+
+
+def test_a_hub_of_any_file_browses_files(
+    test_client, make_user, make_dataset, make_hubfile, takes_any_file
+):
+    """A hub whose one type is the generic one calls its files files, keys
+    the file's panel "file" and remembers it under hubfile's own keys."""
+    public_id, _ = _published_on_the_hub(
+        test_client, make_user, make_dataset, make_hubfile
+    )
+
+    body = test_client.get(f"/records/{public_id}/files/readings.csv").data.decode()
+
+    for words in (
+        "Previous file",
+        "Next file",
+        "Browse files in this dataset",
+        "Search files…",
+        "Export file",
+    ):
+        assert words in body
+    assert "Previous model" not in body and "Search models" not in body
+    assert 'workbench-file-row" data-panel-col="file"' in body
+    assert 'data-panel-key="file"' in body
+    assert 'panelStorage: "hubfile.workbench"' in body
+
+
+def test_the_feature_that_knows_the_type_names_its_files(
+    test_client, make_user, make_dataset, make_hubfile, takes_models, isolated_hooks
+):
+    """hubfile.workbench.panel: what a hub whose one type is the "model"
+    one calls its files, and where it keeps its panels' state."""
+    register_template_hook(
+        "hubfile.workbench.panel",
+        lambda kind: {"noun": "model", "nouns": "models", "storage": "models.wb"}
+        if kind is not None and kind.name == "model"
+        else {},
+    )
+    _public_file(test_client, make_user, make_dataset, make_hubfile)
+
+    body = test_client.get("/doi/10.1234/test1/").data.decode()
+
+    assert "Previous model" in body and "Search models…" in body
+    # The panel is keyed by the type.
+    assert 'data-panel-key="model"' in body
+    assert 'panelStorage: "models.wb"' in body
 
 
 # ── Reading a file ───────────────────────────────────────────────────────────
@@ -179,6 +275,117 @@ def test_download_raw_and_raw_by_doi(
     )
     assert by_doi.data == raw.data
     assert by_doi.content_type == "text/plain; charset=utf-8"
+
+
+# ── A file of a dataset without a DOI ────────────────────────────────────────
+
+
+def test_a_file_published_on_the_hub_is_public_under_its_landing(
+    test_client, make_user, make_dataset, make_hubfile
+):
+    """A dataset with an identifier of the hub's own has its landing at
+    /records/<public_id>/, and its files their pages and raw addresses under
+    it, open to anyone, as /doi/<doi>/files/ are for a DOI."""
+    public_id, file_id = _published_on_the_hub(
+        test_client, make_user, make_dataset, make_hubfile
+    )
+
+    page = test_client.get(f"/records/{public_id}/files/readings.csv")
+    raw = test_client.get(f"/records/{public_id}/files/raw/readings.csv")
+    content = test_client.get(f"/hubfiles/{file_id}/workbench-content").get_json()
+
+    assert page.status_code == 200
+    body = page.data.decode()
+    assert f"initialFileId: {file_id}" in body
+    # The workbench takes a reader to its page there, never to the owner's
+    # view of a draft, which a visitor cannot open.
+    assert f'viewUrl: "/records/{public_id}/files/readings.csv"' in body
+    assert "/datasets/unsynchronized/" not in body
+    assert content["view_url"] == f"/records/{public_id}/files/readings.csv"
+    assert raw.status_code == 200
+    assert raw.data == CSV.encode()
+    assert raw.content_type == "text/plain; charset=utf-8"
+    assert test_client.get(f"/records/{public_id}/files/nope.csv").status_code == 404
+
+
+def test_a_draft_has_no_file_pages_under_a_landing(
+    test_client, make_user, make_dataset, make_hubfile, login
+):
+    dataset_id, file_id = _public_file(
+        test_client, make_user, make_dataset, make_hubfile, doi=None
+    )
+    public_id = _public_id(test_client, dataset_id)
+
+    assert test_client.get(f"/records/{public_id}/files/model.uvl").status_code == 404
+    raw = f"/records/{public_id}/files/raw/model.uvl"
+    assert test_client.get(raw).status_code == 404
+    login()
+    # Its owner reads it where a draft is read.
+    body = test_client.get(
+        f"/datasets/unsynchronized/{dataset_id}/files/{file_id}"
+    ).data.decode()
+    assert f'viewUrl: "/datasets/unsynchronized/{dataset_id}/files/{file_id}"' in body
+
+
+def test_a_withdrawn_dataset_leaves_no_file_under_its_landing(
+    test_client, make_user, make_dataset, make_hubfile
+):
+    from splent_framework.db import db
+
+    from splent_io.splent_feature_dataset.models import DataSet, DatasetStatus
+
+    public_id, _ = _published_on_the_hub(
+        test_client, make_user, make_dataset, make_hubfile
+    )
+    with test_client.application.app_context():
+        dataset = DataSet.query.filter_by(public_id=public_id).one()
+        dataset.status = DatasetStatus.WITHDRAWN.value
+        db.session.commit()
+
+    assert (
+        test_client.get(f"/records/{public_id}/files/readings.csv").status_code == 410
+    )
+    raw = f"/records/{public_id}/files/raw/readings.csv"
+    assert test_client.get(raw).status_code == 410
+
+
+def test_a_file_with_a_doi_answers_under_the_canonical_landing_too(
+    test_client, make_user, make_dataset, make_hubfile
+):
+    """/records/<public_id>/ is every published dataset's landing (CO-5):
+    its files answer there as well, and the workbench keeps the /doi
+    addresses uvlhub froze."""
+    dataset_id, file_id = _public_file(
+        test_client, make_user, make_dataset, make_hubfile
+    )
+    public_id = _public_id(test_client, dataset_id)
+
+    page = test_client.get(f"/records/{public_id}/files/model.uvl")
+    raw = test_client.get(f"/records/{public_id}/files/raw/model.uvl")
+
+    assert page.status_code == 200
+    assert 'viewUrl: "/doi/10.1234/test1/files/model.uvl"' in page.data.decode()
+    assert raw.data == test_client.get("/doi/10.1234/test1/files/raw/model.uvl/").data
+
+
+def test_the_endpoints_keep_their_names_of_0_9(test_client):
+    """raw_file and view_file_by_doi answer the addresses raw_uvl and
+    view_uvl_with_doi did, and the old names still build them for a minor
+    (generator looks raw_uvl up)."""
+    from flask import url_for
+
+    app = test_client.application
+    with app.test_request_context():
+        raw = {"file_id": 7, "filename": "readings.csv"}
+        page = {"doi": "10.1234/test1", "filename": "model.uvl"}
+        assert url_for("hubfile.raw_uvl", **raw) == url_for("hubfile.raw_file", **raw)
+        assert url_for("hubfile.view_uvl_with_doi", **page) == url_for(
+            "hubfile.view_file_by_doi", **page
+        )
+    assert "hubfile.raw_uvl" in app.view_functions
+    adapter = app.url_map.bind("localhost")
+    assert adapter.match("/hubfiles/raw/7/readings.csv")[0] == "hubfile.raw_file"
+    assert adapter.match("/doi/10.1/x/files/a.uvl")[0] == "hubfile.view_file_by_doi"
 
 
 def test_raw_refuses_a_wrong_filename(
@@ -396,6 +603,32 @@ def test_the_workbench_buttons_are_feather_icons_with_names(
 
 
 # ── Upload staging ───────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("extensions", "suggested"),
+    [(["*"], "data/readings.csv or data/"), ([".pdf"], "data/file.pdf or data/")],
+)
+def test_the_github_import_suggests_a_file_the_hub_takes(
+    test_client,
+    make_user,
+    login,
+    storage,
+    takes_any_file,
+    monkeypatch,
+    extensions,
+    suggested,
+):
+    monkeypatch.setitem(
+        test_client.application.config, "HUBFILE_FILE_EXTENSIONS", extensions
+    )
+    with test_client.application.app_context():
+        make_user()
+    login()
+
+    body = test_client.get("/datasets/upload").data.decode()
+
+    assert f'id="github_path" class="form-control" placeholder="{suggested}"' in body
 
 
 def test_the_upload_form_loads_the_dropzone_through_datasets_slot(

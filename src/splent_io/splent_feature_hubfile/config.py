@@ -9,8 +9,9 @@ HUBFILE_STORAGE_ROOT and HUBFILE_STORAGE_BACKEND: where the files are kept
 the other temporaries last (uploads.py).
 
 HUBFILE_FILE_EXTENSIONS and HUBFILE_FILE_MAX_SIZE: the generic file type,
-any file (artifacts.py). HUBFILE_ZIP_MAX_SIZE: how big an uploaded ZIP may
-be, and HUBFILE_MAX_UNZIPPED_BYTES, HUBFILE_MAX_FILES and
+any file (artifacts.py). HUBFILE_UNPACK_ARCHIVES: whether an uploaded ZIP is
+unpacked into its files, or kept as a file. HUBFILE_ZIP_MAX_SIZE: how big an
+uploaded ZIP may be, and HUBFILE_MAX_UNZIPPED_BYTES, HUBFILE_MAX_FILES and
 HUBFILE_MAX_ZIP_RATIO how much it may unpack to (see UploadIngestService).
 
 [tool.splent.config_schema] in pyproject.toml declares each one's type. A
@@ -39,6 +40,10 @@ def _int(value, default: int) -> int:
         return int(value or default)
     except ValueError:
         return default
+
+
+def _flag(value: str) -> bool:
+    return str(value).strip().lower() in ("1", "true", "yes", "on")
 
 
 def _size(raw: str, default: int) -> int | None:
@@ -90,6 +95,11 @@ def inject_config(app):
             ),
             "HUBFILE_FILE_MAX_SIZE": _size(
                 os.getenv("HUBFILE_FILE_MAX_SIZE", ""), DEFAULT_FILE_MAX_SIZE
+            ),
+            # Whether a ZIP that comes in is unpacked into its files. A hub
+            # that keeps ZIPs as files has a type that takes them.
+            "HUBFILE_UNPACK_ARCHIVES": _flag(
+                os.getenv("HUBFILE_UNPACK_ARCHIVES", "true")
             ),
             # The largest ZIP an upload takes, before it unpacks.
             "HUBFILE_ZIP_MAX_SIZE": _size(

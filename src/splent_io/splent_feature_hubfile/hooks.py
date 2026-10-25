@@ -19,6 +19,12 @@ The workbench shows any file as text. It in turn leaves room for the
 features that know a kind of file (uvl, factlabel), so the hub never
 imports them:
 
+- hubfile.workbench.panel(kind): what the workbench and the upload zone
+  call the files of a hub whose one type is ``kind`` (None when it takes
+  several), as {"noun": "file", "nouns": "files", "example": a path for the
+  GitHub import, "storage": the prefix of the keys the workbench remembers
+  its collapsed panels under, "key": the panel's, the type's name}; uvl's
+  are models, as in uvlhub,
 - hubfile.workbench.file_view(hubfile): how the panel shows a file, as
   {"mode": the CodeMirror mode, "logo": an image for the panel's header,
   "label": the name of the format}; a file no feature knows is plain text
@@ -42,6 +48,8 @@ workbench content, and hides when the file has none; an element marked
 data-workbench-format="<format>", and an export entry, hide on a file whose
 file_urls have no such format.
 """
+
+import posixpath
 
 from flask import g, render_template, url_for
 from markupsafe import Markup
@@ -67,8 +75,35 @@ def file_view(hubfile) -> dict:
     return view
 
 
+def workbench_panel() -> dict:
+    """What the workbench and the upload zone call the files of the hub, and
+    the key of the workbench's panel: those of the one type the hub takes,
+    the panel keyed by its name ("uvl" in uvlhub), or "file" when it takes
+    several; files, unless the feature that knows the type says otherwise
+    (hubfile.workbench.panel)."""
+    from splent_io.splent_feature_hubfile.artifacts import GENERIC, artifact_types
+
+    kinds = artifact_types()
+    kind = kinds[0] if len(kinds) == 1 else None
+    extensions = [e for k in kinds for e in k.extensions() if e != "*"]
+    panel = {
+        "key": kind.name if kind else GENERIC,
+        "noun": "file",
+        "nouns": "files",
+        "example": f"data/file{extensions[0]}" if extensions else "data/readings.csv",
+        "storage": "hubfile.workbench",
+    }
+    for hook in get_template_hooks("hubfile.workbench.panel"):
+        panel.update(hook(kind) or {})
+    return panel
+
+
 def _context(dataset):
-    """The files and the open one: what the route chose, else the first."""
+    """The files and the open one: what the route chose, else the first;
+    what the workbench calls them, and where their pages are (a draft's,
+    its owner's, have none of their own)."""
+    from splent_io.splent_feature_hubfile.services import files_path
+
     hubfiles = dataset.files()
     selected = getattr(g, "selected_file", None)
     if selected is None or selected.dataset_id != dataset.id:
@@ -78,6 +113,8 @@ def _context(dataset):
         "hubfiles": hubfiles,
         "selected_file": selected,
         "file_view": file_view,
+        "panel": workbench_panel(),
+        "files_path": files_path(dataset),
     }
 
 
@@ -104,12 +141,14 @@ def upload_zone(preloaded, upload_id=None):
     from splent_io.splent_feature_hubfile.artifacts import size_text, upload_limits
     from splent_io.splent_feature_hubfile.uploads import new_upload_id
 
+    example = workbench_panel()["example"]
     return render_template(
         "hooks/upload_zone.html",
         preloaded=preloaded or [],
         upload_id=upload_id or new_upload_id(),
         limits=upload_limits(),
         size_text=size_text,
+        github_path=f"{example} or {posixpath.dirname(example)}/",
     )
 
 

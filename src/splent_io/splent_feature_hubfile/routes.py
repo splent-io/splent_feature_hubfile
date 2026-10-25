@@ -407,13 +407,19 @@ def view_unsynchronized_file(dataset_id, file_id):
     return resp
 
 
+# The name of the endpoint up to 0.9.0, for url_for: it goes in the next minor.
+@hubfile_bp.route(
+    "/doi/<path:doi>/files/<string:filename>",
+    methods=["GET"],
+    endpoint="view_uvl_with_doi",
+)
 @hubfile_bp.route("/doi/<path:doi>/files/<string:filename>", methods=["GET"])
-def view_uvl_with_doi(doi, filename):
+def view_file_by_doi(doi, filename):
     # 1. Check whether the DOI has been redirected to another one.
     new_doi = doi_mapping_service.get_new_doi(doi)
     if new_doi:
         return redirect(
-            url_for("hubfile.view_uvl_with_doi", doi=new_doi, filename=filename),
+            url_for("hubfile.view_file_by_doi", doi=new_doi, filename=filename),
             code=302,
         )
 
@@ -421,8 +427,47 @@ def view_uvl_with_doi(doi, filename):
     # 410 (or 451) for a withdrawn dataset (DL-2).
     dataset = dataset_access.by_doi_or_abort(doi)
 
-    # 3. Find the hubfile by name within the dataset, or the one renamed
-    # from it, at its name now (DM-10).
+    # 3. The file, by name within the dataset.
+    return _file_page(
+        dataset,
+        filename,
+        lambda name: url_for("hubfile.view_file_by_doi", doi=doi, filename=name),
+    )
+
+
+@hubfile_bp.route(
+    "/records/<string:public_id>/files/<string:filename>", methods=["GET"]
+)
+def view_file_by_record(public_id, filename):
+    """A file of a published dataset under its canonical landing (CO-5),
+    /records/<public_id>/: the public page of a file of a dataset without a
+    DOI (local_publication's), and another address of one with."""
+    dataset = _published_or_abort(public_id)
+    return _file_page(
+        dataset,
+        filename,
+        lambda name: url_for(
+            "hubfile.view_file_by_record", public_id=public_id, filename=name
+        ),
+    )
+
+
+def _published_or_abort(public_id):
+    """The dataset whose landing is /records/<public_id>/, as dataset
+    answers it there: a draft has none (404), a withdrawn one answers 410,
+    or 451 for a legal reason (DL-2), and whoever may not read it a 404."""
+    dataset = dataset_service.find_by_public_id(public_id)
+    if dataset is None or not dataset.is_synchronized():
+        abort(404)
+    if dataset.is_withdrawn():
+        abort(451 if dataset.is_legally_withdrawn() else 410)
+    return dataset_access.readable_or_404(dataset)
+
+
+def _file_page(dataset, filename, address):
+    """The dataset page with its file ``filename`` open, found by its name
+    or by its path in the dataset; a name it had before it was renamed
+    leads to the one it has, at ``address(name)`` (DM-10)."""
     selected_file = next(
         (hf for hf in dataset.files() if filename in (hf.name, hf.relative_path)),
         None,
@@ -431,10 +476,7 @@ def view_uvl_with_doi(doi, filename):
         renamed = hubfile_service.renamed_from(dataset.id, filename)
         if renamed is None:
             abort(404)
-        return redirect(
-            url_for("hubfile.view_uvl_with_doi", doi=doi, filename=renamed.name),
-            code=RENAMED,
-        )
+        return redirect(address(renamed.name), code=RENAMED)
 
     user_cookie = hubfile_view_record_service.create_cookie(hubfile=selected_file)
     resp = make_response(_render_dataset_with_file(dataset, selected_file))
@@ -442,8 +484,15 @@ def view_uvl_with_doi(doi, filename):
     return resp
 
 
+# The name of the endpoint up to 0.9.0, for url_for and for the features that
+# look it up (generator's seed picker): it goes in the next minor.
+@hubfile_bp.route(
+    "/hubfiles/raw/<int:file_id>/<path:filename>",
+    methods=["GET"],
+    endpoint="raw_uvl",
+)
 @hubfile_bp.route("/hubfiles/raw/<int:file_id>/<path:filename>", methods=["GET"])
-def raw_uvl(file_id, filename):
+def raw_file(file_id, filename):
     # CORS is opened for /hubfiles/raw/* in this feature's init_feature
     # ({"origins": "*"}), which is what lets tools on other sites (the
     # FactLabel web app, flamapyIDE) fetch this endpoint cross-origin — same
@@ -457,7 +506,7 @@ def raw_uvl(file_id, filename):
         if hubfile_service.was_named(selected_file, filename):
             return redirect(
                 url_for(
-                    "hubfile.raw_uvl", file_id=file_id, filename=selected_file.name
+                    "hubfile.raw_file", file_id=file_id, filename=selected_file.name
                 ),
                 code=RENAMED,
             )
@@ -506,7 +555,7 @@ def workbench_content(file_id):
         "content": content,
         "download_url": url_for("hubfile.download_file", file_id=selected_file.id),
         "raw_url": url_for(
-            "hubfile.raw_uvl", file_id=selected_file.id, filename=selected_file.name
+            "hubfile.raw_file", file_id=selected_file.id, filename=selected_file.name
         ),
         "view_url": selected_file.get_url(),
     }
@@ -534,7 +583,34 @@ def doi_file_raw(doi, filename):
     # 404 for metadata a deletion left behind, 410 (or 451) for a withdrawn
     # dataset (DL-2).
     dataset = dataset_access.by_doi_or_abort(doi)
+    return _raw_of(
+        dataset,
+        filename,
+        lambda path: url_for("hubfile.doi_file_raw", doi=doi, filename=path),
+    )
 
+
+@hubfile_bp.route(
+    "/records/<string:public_id>/files/raw/<path:filename>", methods=["GET"]
+)
+def record_file_raw(public_id, filename):
+    """A file of a published dataset by its path under the dataset's
+    canonical landing (CO-5): the raw address of a file of a dataset
+    without a DOI, as /doi/<doi>/files/raw/<name> is of one with."""
+    dataset = _published_or_abort(public_id)
+    return _raw_of(
+        dataset,
+        filename,
+        lambda path: url_for(
+            "hubfile.record_file_raw", public_id=public_id, filename=path
+        ),
+    )
+
+
+def _raw_of(dataset, filename, address):
+    """The content of the file of ``dataset`` at the path ``filename``, or at
+    its name; a path it had before it was renamed leads to the one it has,
+    at ``address(path)`` (DM-10)."""
     selected_file = next(
         (hf for hf in dataset.files() if filename in (hf.relative_path, hf.name)),
         None,
@@ -542,16 +618,13 @@ def doi_file_raw(doi, filename):
     if not selected_file:
         renamed = hubfile_service.renamed_from(dataset.id, filename)
         if renamed is None:
-            abort(404, description="File not found in this DOI dataset")
-        return redirect(
-            url_for("hubfile.doi_file_raw", doi=doi, filename=renamed.relative_path),
-            code=RENAMED,
-        )
+            abort(404, description="File not found in this dataset")
+        return redirect(address(renamed.relative_path), code=RENAMED)
 
     if not StorageService().exists(selected_file):
         abort(404, description="File missing on disk")
 
-    # send_file adds the charset itself (see raw_uvl); uvlhub passed it here
+    # send_file adds the charset itself (see raw_file); uvlhub passed it here
     # too and answered "charset=utf-8; charset=utf-8".
     return StorageService().send(
         selected_file, mimetype="text/plain", as_attachment=False

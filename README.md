@@ -129,6 +129,7 @@ with its type in `[tool.splent.config_schema]`.
 | `HUBFILE_UPLOAD_EXPIRY_HOURS` | `24` | How long an upload under way lasts after its last file, and how old a temporary may get |
 | `HUBFILE_FILE_EXTENSIONS` | `[]` | The extensions of the generic file type, `["*"]` for any file. Empty takes none |
 | `HUBFILE_FILE_MAX_SIZE` | `"20M"` | The largest file of the generic type |
+| `HUBFILE_UNPACK_ARCHIVES` | `true` | Whether a ZIP that comes in is unpacked into its files, its folders kept. `false` keeps it as a file, which a type has to take (`["*"]` does), within that type's largest file |
 | `HUBFILE_ZIP_MAX_SIZE` | `"100M"` | The largest ZIP an upload takes, before it unpacks |
 | `HUBFILE_MAX_UNZIPPED_BYTES` | `536870912` | Most bytes the ZIPs of one upload may unpack to (512 MiB), checked before they unpack and counted as they do |
 | `HUBFILE_MAX_FILES` | `20000` | Most files the ZIPs of one upload may hold |
@@ -147,6 +148,30 @@ take a DOI go through the policy's lookup by DOI: a 404 for metadata a
 deletion left without its dataset, and 410 (451 for a legal reason) for a
 withdrawn dataset. Which files the hub takes is its registry of file types'
 answer (below).
+
+## The addresses of a file
+
+| Address | Endpoint | What it answers |
+|---------|----------|-----------------|
+| `/hubfiles/raw/<id>/<name>` | `raw_file` | Its content as text, open to every site (CORS `*`) |
+| `/hubfiles/download/<id>` | `download_file` | Its content, as a download |
+| `/doi/<doi>/files/<name>` | `view_file_by_doi` | The dataset page with the file open, for a DOI |
+| `/doi/<doi>/files/raw/<path>` and `.../<path>/` | `doi_file_raw` | Its content, by its path in the dataset |
+| `/records/<public_id>/files/<name>` | `view_file_by_record` | The dataset page with the file open, under the canonical landing |
+| `/records/<public_id>/files/raw/<path>` | `record_file_raw` | Its content, by its path in the dataset |
+| `/datasets/unsynchronized/<id>/files/<file id>` | `view_unsynchronized_file` | A draft's file, for whoever may read the draft |
+
+A file's page is under its dataset's landing (`HubfileService.get_hubfile_url`,
+`files_path`): `/doi/<doi>/files/` for a DOI, the addresses uvlhub froze,
+and `/records/<public_id>/files/` for an identifier of the hub's own
+(local_publication's), which answer without a session as the landing does.
+A dataset with a DOI answers under `/records/<public_id>/` too. A draft has
+no landing, and its owner reads its files at the draft's address. The
+workbench puts the page of the file it opens in the address bar.
+
+`raw_uvl` and `view_uvl_with_doi`, the endpoints' names up to 0.9.0, still
+build and answer the same addresses for `url_for` and for the features that
+look them up (generator's seed picker); they go in the next minor.
 
 ## Uploads
 
@@ -211,9 +236,13 @@ the one type that takes files ("UVL files", which uvl registers) or
 "files", and `accept(hubfile=None)`, the extensions of a file's type or of
 every type, both template globals (`hubfile_files_noun`, `hubfile_accept`).
 
+A hub with `HUBFILE_UNPACK_ARCHIVES = false` unpacks no ZIP: a `.zip` is a
+file like any other, staged as it came when a type takes it (the generic
+type with `["*"]`), and refused otherwise.
+
 The upload zone, its help text and the request cap of the upload all come
 from the same limits (`upload_limits`): Dropzone takes the extensions of
-the types and `.zip`, refuses a file over its type's limit before sending
+the types and `.zip` (when the hub unpacks one), refuses a file over its type's limit before sending
 it, and says what each type takes. The upload route takes a request as big
 as the largest file of any type or the largest ZIP, plus 1 MiB for the form
 around it, and no other route does: the app's `MAX_CONTENT_LENGTH` stays
@@ -310,6 +339,7 @@ imports none of them:
 
 | Slot | What goes in |
 |------|--------------|
+| `hubfile.workbench.panel(kind)` | What the workbench and the upload zone call the files of a hub whose one type is `kind` (None for several): `{"noun", "nouns", "example", "storage", "key"}`, "file", "files", a path for the GitHub import's placeholder, the prefix of the keys its collapsed panels are remembered under, and the panel's key, the type's name. uvl's are "model" and "models", under `uvlhub.wb` |
 | `hubfile.workbench.file_view(hubfile)` | How a file is shown: `{"mode", "logo", "label"}`, its CodeMirror mode, the logo of the panel's header and the name of its format. A file no feature knows is plain text under its type's label |
 | `hubfile.workbench.export_items(selected_file)` | Entries of the export menu (uvl: Glencoe, DIMACS, SPLOT) |
 | `hubfile.workbench.file_urls(hubfile)` | `{format: url}` for those entries, and for any button marked `data-workbench-format` (uvl: `latex`) |
@@ -326,6 +356,16 @@ that format among its URLs, and a link marked `data-workbench-href="<field>"`
 follows that field of the file's workbench content and hides when it has
 none. `/hubfiles/<id>/workbench-content` answers the file's text as
 `content` (`uvl` up to 0.5).
+
+The panel of the open file is keyed by the one type the hub takes
+(`workbench-uvl-row` and `data-panel-key="uvl"` in uvlhub, the names its
+workbench gave them, `file` in a hub of any file), and its ids are the
+workbench's own (`workbench-editor`, `workbench-file-size`,
+`file-picker-*`). The page lists its files in `window.WORKBENCH.files`;
+`WORKBENCH.models`, the name up to 0.9.0, which factlabel 0.6 and uvl 0.2
+read, is the same list. The collapsed panels are remembered in the
+browser under `<storage>.panel.<key>.collapsed`, `hubfile.workbench` unless
+the type's feature names another (uvl keeps uvlhub's `uvlhub.wb`).
 
 The LaTeX export, the UVL logo and mode and the "Open with Flamapy IDE"
 link were this feature's and flamapy's up to hubfile 0.5: they are the uvl

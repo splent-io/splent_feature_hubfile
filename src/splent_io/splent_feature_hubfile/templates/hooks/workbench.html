@@ -3,6 +3,10 @@
    dataset.view.workbench. How a kind of file is shown, and what can be done
    with it, comes from the features that know it (hooks.py).
 
+   What it calls the files, and the key of its panel, come from the type the
+   hub takes (panel, hooks.workbench_panel): "file" and "files", uvl's
+   "model" and "models" in uvlhub.
+
    The icons are feather's, as <i data-feather> the shell's feather.replace()
    draws once the page is parsed; what the workbench's script builds later
    draws its own (workbench_scripts.html). #}
@@ -15,42 +19,42 @@
     <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center gap-2">
 
         <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-prev"
-                data-bs-toggle="tooltip" title="Previous model" aria-label="Previous model">
+                data-bs-toggle="tooltip" title="Previous {{ panel.noun }}" aria-label="Previous {{ panel.noun }}">
             <i data-feather="chevron-left" aria-hidden="true"></i>
         </button>
 
-        <div class="dropdown flex-grow-1 flex-md-grow-0 model-picker">
-            <button class="btn btn-sm btn-light dropdown-toggle d-flex align-items-stretch model-picker-btn p-0 overflow-hidden"
+        <div class="dropdown flex-grow-1 flex-md-grow-0 file-picker">
+            <button class="btn btn-sm btn-light dropdown-toggle d-flex align-items-stretch file-picker-btn p-0 overflow-hidden"
                     type="button"
                     data-bs-toggle="dropdown"
                     data-bs-auto-close="outside"
                     aria-expanded="false"
-                    id="model-picker-toggle"
-                    title="Browse models in this dataset">
-                <span class="model-picker-tag px-2 d-inline-flex align-items-center fw-bold text-white text-uppercase">
+                    id="file-picker-toggle"
+                    title="Browse {{ panel.nouns }} in this dataset">
+                <span class="file-picker-tag px-2 d-inline-flex align-items-center fw-bold text-white text-uppercase">
                     <i data-feather="search" class="me-1" aria-hidden="true"></i>
-                    Model
+                    {{ panel.noun | capitalize }}
                 </span>
-                <span class="model-picker-name flex-grow-1 d-inline-flex align-items-center px-3 font-monospace text-truncate">
-                    <span id="model-picker-current">{% if selected_file %}{{ selected_file.name }}{% else %}Select a model…{% endif %}</span>
+                <span class="file-picker-name flex-grow-1 d-inline-flex align-items-center px-3 font-monospace text-truncate">
+                    <span id="file-picker-current">{% if selected_file %}{{ selected_file.name }}{% else %}Select a {{ panel.noun }}…{% endif %}</span>
                 </span>
             </button>
-            <div class="dropdown-menu p-3 shadow model-picker-menu">
+            <div class="dropdown-menu p-3 shadow file-picker-menu">
                 <div class="position-relative mb-2">
-                    <i data-feather="search" class="model-picker-search-icon text-muted" aria-hidden="true"></i>
+                    <i data-feather="search" class="file-picker-search-icon text-muted" aria-hidden="true"></i>
                     <input type="text"
-                           class="form-control form-control-sm model-picker-search"
-                           id="model-picker-search"
-                           placeholder="Search models…"
-                           aria-label="Search models"
+                           class="form-control form-control-sm file-picker-search"
+                           id="file-picker-search"
+                           placeholder="Search {{ panel.nouns }}…"
+                           aria-label="Search {{ panel.nouns }}"
                            autocomplete="off" />
                 </div>
-                <div id="model-picker-list" class="model-picker-list"></div>
+                <div id="file-picker-list" class="file-picker-list"></div>
             </div>
         </div>
 
         <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-next"
-                data-bs-toggle="tooltip" title="Next model" aria-label="Next model">
+                data-bs-toggle="tooltip" title="Next {{ panel.noun }}" aria-label="Next {{ panel.noun }}">
             <i data-feather="chevron-right" aria-hidden="true"></i>
         </button>
 
@@ -64,16 +68,16 @@
 {# Side-by-side panels: the file's (primary, wider) left, a side panel
    (factlabel's) right. Collapses to a stack below the lg breakpoint. #}
 <div class="row g-3 workbench-panels-grid align-items-start">
-    {# The ids and classes keep the names uvlhub's workbench gave them
-       (uvlEditor, workbench-uvl-row, the "uvl" panel key): factlabel's panel,
-       its tests and the e2e tests go by them. #}
-    <div class="{{ 'col-lg-7' if side_panel | trim else 'col-lg-12' }} col-12 workbench-uvl-row" data-panel-col="uvl">
-        <div class="card panel-section" data-panel-key="uvl">
+    {# The panel is keyed by the type the hub takes: workbench-uvl-row and
+       "uvl" in uvlhub, the names its workbench gave them, which factlabel's
+       tests go by. #}
+    <div class="{{ 'col-lg-7' if side_panel | trim else 'col-lg-12' }} col-12 workbench-{{ panel.key }}-row" data-panel-col="{{ panel.key }}">
+        <div class="card panel-section workbench-file-panel" data-panel-key="{{ panel.key }}">
             <div class="card-header py-2 px-3 panel-header">
                 <div class="d-flex align-items-center gap-2 panel-header-start">
                     <button type="button"
                             class="btn btn-sm btn-light hubfile-icon-btn panel-toggle"
-                            data-panel-target="uvl"
+                            data-panel-target="{{ panel.key }}"
                             data-bs-toggle="tooltip"
                             title="Collapse / expand"
                             aria-label="Collapse / expand">
@@ -84,18 +88,18 @@
                     <img id="workbench-file-logo"{% if view.logo %} src="{{ view.logo }}"{% endif %}
                          alt="{{ view.label }}" class="panel-header-logo{% if not view.logo %} d-none{% endif %}" height="30" />
                     <span id="workbench-file-label" class="panel-header-title text-nowrap{% if view.logo %} d-none{% endif %}">{{ view.label }}</span>
-                    <span class="text-muted small text-nowrap" id="workbench-uvl-size">
+                    <span class="text-muted small text-nowrap" id="workbench-file-size">
                         {% if selected_file %}{{ selected_file.get_formatted_size() }}{% endif %}
                     </span>
                 </div>
                 <div class="d-flex align-items-center gap-2 panel-header-actions flex-wrap">
-                    <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-copy-uvl"
+                    <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-copy"
                             data-bs-toggle="tooltip" title="Copy to clipboard" aria-label="Copy to clipboard">
                         <i data-feather="copy" aria-hidden="true"></i>
                     </button>
                     <div class="dropdown">
                         <button class="btn btn-sm btn-light hubfile-icon-btn dropdown-toggle" type="button"
-                                data-bs-toggle="dropdown" aria-expanded="false" title="Export model" aria-label="Export model">
+                                data-bs-toggle="dropdown" aria-expanded="false" title="Export {{ panel.noun }}" aria-label="Export {{ panel.noun }}">
                             <i data-feather="download" aria-hidden="true"></i>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end" id="workbench-export-menu">
@@ -115,8 +119,8 @@
                 </div>
             </div>
             <div class="card-body p-0 panel-body position-relative">
-                <textarea id="uvlEditor" class="d-none"></textarea>
-                <div id="uvlSkeleton" class="uvl-skeleton {% if not selected_file %}d-none {% endif %}p-4">
+                <textarea id="workbench-editor" class="d-none"></textarea>
+                <div id="workbench-skeleton" class="workbench-skeleton {% if not selected_file %}d-none {% endif %}p-4">
                     <span class="skeleton skeleton-line" style="width: 25%;"></span>
                     <span class="skeleton skeleton-line" style="width: 55%; margin-left: 1rem;"></span>
                     <span class="skeleton skeleton-line" style="width: 40%; margin-left: 2rem;"></span>
