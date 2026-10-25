@@ -134,6 +134,7 @@ with its type in `[tool.splent.config_schema]`.
 | `HUBFILE_MAX_UNZIPPED_BYTES` | `536870912` | Most bytes the ZIPs of one upload may unpack to (512 MiB), checked before they unpack and counted as they do |
 | `HUBFILE_MAX_FILES` | `20000` | Most files the ZIPs of one upload may hold |
 | `HUBFILE_MAX_ZIP_RATIO` | `200` | Most a file of more than 1 MiB may grow from its compressed size; more is refused as a ZIP bomb |
+| `HUBFILE_GITHUB_IMPORT` | `true` | Whether the upload zone imports files from a GitHub repository. `false` leaves out its part of the zone and its two routes |
 
 A ZIP over any of the last three is refused, with the reason, and leaves
 nothing unpacked.
@@ -153,7 +154,7 @@ answer (below).
 
 | Address | Endpoint | What it answers |
 |---------|----------|-----------------|
-| `/hubfiles/raw/<id>/<name>` | `raw_file` | Its content as text, open to every site (CORS `*`) |
+| `/hubfiles/raw/<id>/<name>` | `raw_file` | Its content (see below) |
 | `/hubfiles/download/<id>` | `download_file` | Its content, as a download |
 | `/doi/<doi>/files/<name>` | `view_file_by_doi` | The dataset page with the file open, for a DOI |
 | `/doi/<doi>/files/raw/<path>` and `.../<path>/` | `doi_file_raw` | Its content, by its path in the dataset |
@@ -168,6 +169,25 @@ and `/records/<public_id>/files/` for an identifier of the hub's own
 A dataset with a DOI answers under `/records/<public_id>/` too. A draft has
 no landing, and its owner reads its files at the draft's address. The
 workbench puts the page of the file it opens in the address bar.
+
+A raw address answers a file as it is, on the hub's own origin, whatever
+its owner uploaded, so nothing a file holds runs there:
+
+- a PDF, a PNG, a JPEG, a GIF or a WebP goes out as what it is
+  (`application/pdf`, `image/png`...), by its extension, and any other file
+  as `text/plain`, an HTML page or an SVG drawing included;
+- every answer says `X-Content-Type-Options: nosniff`, so the browser
+  guesses no other type, and `Content-Security-Policy: sandbox`, so what it
+  opens runs no script and has an origin of its own;
+- a public file of a published dataset is open to every site, without
+  credentials (`Access-Control-Allow-Origin: *`, D7), at its three raw
+  addresses, and so is a redirect to where it went. A draft's file, which
+  its owner alone reads, and a file that is not there, are not. A preflight
+  is answered for any site.
+
+flamapyIDE and FactLabel fetch a UVL model, which is text, from their own
+sites at `/hubfiles/raw/<id>/<name>` (`Hubfile.public_raw_url`), as they
+did from uvlhub.
 
 `raw_uvl` and `view_uvl_with_doi`, the endpoints' names up to 0.9.0, still
 build and answer the same addresses for `url_for` and for the features that
@@ -194,6 +214,11 @@ upload of their own, in the same transaction.
 | `POST /hubfile/list-github-files` | The files of a folder of a repository the hub takes |
 | `POST /hubfile/delete` | Take a part out (`upload_id`, `part`) |
 | `POST /hubfile/clear_temp` | Empty the upload (`upload_id`) |
+
+The two GitHub routes are there while `HUBFILE_GITHUB_IMPORT` is true, the
+default: they are added as an app registers the blueprint
+(`serve_github_import`), and the upload zone draws its part of the import
+only then.
 
 No GET deletes anything. Another account's upload is not there (404), and
 an expired one is gone (410). An upload lasts `HUBFILE_UPLOAD_EXPIRY_HOURS`
@@ -305,7 +330,7 @@ feature fills them from `hooks.py`.
 
 | Slot | What goes in |
 |------|--------------|
-| `dataset.form.upload` | The upload zone of the upload form: a Dropzone that stages each file in its upload as it is dropped, and the import from a GitHub repository, with the files an import from a URL (uvl's) staged and the upload they are in |
+| `dataset.form.upload` | The upload zone of the upload form: a Dropzone that stages each file in its upload as it is dropped, and the import from a GitHub repository unless `HUBFILE_GITHUB_IMPORT` is false, with the files an import from a URL (uvl's) staged and the upload they are in |
 | `dataset.form.scripts` | The bundle of the upload zone, ahead of dataset's own on the upload and edit form |
 | `dataset.view.meta` | The file tree of the dataset page |
 | `dataset.view.workbench` | The file picker, the panel that shows the open file and its exports |
