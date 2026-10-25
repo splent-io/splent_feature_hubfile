@@ -1,0 +1,94 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:737205fe-6cda-4955-9a42-369f38543532",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-10-25T16:31:35+00:00",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "splent_cli",
+          "version": "1.47.0"
+        }
+      ]
+    },
+    "component": {
+      "type": "library",
+      "bom-ref": "pkg:pypi/splent_feature_hubfile@0.12.0",
+      "name": "splent_feature_hubfile",
+      "version": "0.12.0",
+      "purl": "pkg:pypi/splent_feature_hubfile@0.12.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "LGPL-3.0-or-later"
+          }
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/codemirror@5.65.16",
+      "name": "codemirror",
+      "version": "5.65.16",
+      "purl": "pkg:npm/codemirror@5.65.16",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "splent:origin",
+          "value": "feature"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/dropzone@5.9.3",
+      "name": "dropzone",
+      "version": "5.9.3",
+      "purl": "pkg:npm/dropzone@5.9.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "splent:origin",
+          "value": "feature"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/webpack@5.112.2",
+      "name": "webpack",
+      "version": "5.112.2",
+      "purl": "pkg:npm/webpack@5.112.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "splent:origin",
+          "value": "toolchain"
+        }
+      ]
+    }
+  ]
+}

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splent_feature_hubfile"
-version = "0.11.0"
+version = "0.12.0"
 readme = "README.md"
 requires-python = ">=3.13"
 license = "LGPL-3.0-or-later"
@@ -67,6 +67,16 @@ templates = ["hooks/file_tree.html", "hooks/upload_zone.html", "hooks/workbench.
 models    = ["Hubfile", "HubfileAlias", "HubfileDownloadRecord", "HubfileViewRecord", "StagedFile", "UploadSession"]
 hooks     = ["dataset.form.scripts", "dataset.form.upload", "dataset.view.meta", "dataset.view.scripts", "dataset.view.workbench", "hubfile.workbench.actions", "hubfile.workbench.content", "hubfile.workbench.dialogs", "hubfile.workbench.export_items", "hubfile.workbench.file_urls", "hubfile.workbench.file_view", "hubfile.workbench.panel", "hubfile.workbench.scripts", "hubfile.workbench.side_panel", "hubfile.workbench.uvl_actions"]
 routes    = true
+
+[tool.splent.contract.frontend]
+entries  = ["hubfile", "workbench"]
+peers    = {}
+shell    = { "bootstrap" = "^5.2.0", "bootstrap-css" = "^5.2.0", "icons" = "feather" }
+provides = { "CodeMirror" = { "kind" = "lib", "global" = "CodeMirror", "version" = "5.65.16" } }
+consumes = {}
+csp      = {}
+bundled  = { "codemirror" = "5.65.16 MIT", "dropzone" = "5.9.3 MIT", "webpack" = "5.112.2 MIT" }
+manifest_sha256 = "2596a837a6f4cce85f2719030e663df7f86affdfac986d5c13e5cb6c419f6252"
 
 # ── Configuration ─────────────────────────────────────────────────────────────
 # What this feature reads from the environment, and what it falls back to.
