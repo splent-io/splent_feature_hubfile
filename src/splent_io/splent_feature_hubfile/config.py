@@ -13,6 +13,8 @@ any file (artifacts.py). HUBFILE_UNPACK_ARCHIVES: whether an uploaded ZIP is
 unpacked into its files, or kept as a file. HUBFILE_ZIP_MAX_SIZE: how big an
 uploaded ZIP may be, and HUBFILE_MAX_UNZIPPED_BYTES, HUBFILE_MAX_FILES and
 HUBFILE_MAX_ZIP_RATIO how much it may unpack to (see UploadIngestService).
+HUBFILE_GITHUB_IMPORT: whether the upload zone imports files from GitHub,
+with its routes (routes.py).
 
 [tool.splent.config_schema] in pyproject.toml declares each one's type. A
 framework that reads it (1.22.0 and later) resolves them itself right after
@@ -119,5 +121,8 @@ def inject_config(app):
             "HUBFILE_MAX_ZIP_RATIO": _int(
                 os.getenv("HUBFILE_MAX_ZIP_RATIO"), DEFAULT_MAX_ZIP_RATIO
             ),
+            # Whether the upload zone imports from GitHub, and its routes
+            # are served.
+            "HUBFILE_GITHUB_IMPORT": _flag(os.getenv("HUBFILE_GITHUB_IMPORT", "true")),
         }
     )

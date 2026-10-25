@@ -1,3 +1,4 @@
+import posixpath
 import uuid as uuid_module
 
 import requests
@@ -35,6 +36,25 @@ dataset_access = service_proxy("DatasetAccessPolicy")
 #: What an address a file had before it was renamed answers (DM-10): a
 #: permanent redirect that keeps the method.
 RENAMED = 308
+
+#: The types a raw address answers as what they are: files a browser shows
+#: without running anything in them. Any other file is text.
+RAW_TYPES = {
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+}
+
+#: The raw addresses of a file (raw_headers).
+RAW_ENDPOINTS = (
+    "hubfile.raw_file",
+    "hubfile.raw_uvl",
+    "hubfile.doi_file_raw",
+    "hubfile.record_file_raw",
+)
 
 
 def _render_dataset_with_file(dataset, selected_file):
@@ -144,7 +164,20 @@ def too_large(error):
     return too_large_answer()
 
 
-@hubfile_bp.route("/hubfile/upload-github", methods=["POST"])
+# ── The import from GitHub ───────────────────────────────────────────────────
+#
+# Served while HUBFILE_GITHUB_IMPORT is true, the default: the routes are
+# added as an app registers the blueprint (serve_github_import), and the
+# upload zone draws its part of the import only then.
+
+
+def imports_from_github(config=None) -> bool:
+    """Whether the hub imports files from GitHub (HUBFILE_GITHUB_IMPORT):
+    from ``config`` (app.config) when given, else the app's."""
+    config = current_app.config if config is None else config
+    return bool(config.get("HUBFILE_GITHUB_IMPORT", True))
+
+
 @login_required
 def upload_from_github():
     """Download a file from GitHub and stage it in the upload ``upload_id``"""
@@ -245,7 +278,6 @@ def upload_from_github():
         return jsonify({"message": f"Unexpected error: {str(e)}"}), 500
 
 
-@hubfile_bp.route("/hubfile/list-github-files", methods=["POST"])
 @login_required
 def list_github_files():
     """List the files of a GitHub folder the hub takes"""
@@ -334,6 +366,24 @@ def list_github_files():
     except Exception as e:
         current_app.logger.exception(f"Unexpected error in list_github_files: {e}")
         return jsonify({"message": f"Unexpected error: {str(e)}"}), 500
+
+
+GITHUB_ROUTES = (
+    ("/hubfile/upload-github", upload_from_github),
+    ("/hubfile/list-github-files", list_github_files),
+)
+
+
+def serve_github_import(state) -> None:
+    """GITHUB_ROUTES, when the app that registers hubfile_bp imports from
+    GitHub (``state`` is Flask's BlueprintSetupState)."""
+    if not imports_from_github(state.app.config):
+        return
+    for rule, view in GITHUB_ROUTES:
+        state.add_url_rule(rule, view_func=view, methods=["POST"])
+
+
+hubfile_bp.record(serve_github_import)
 
 
 @hubfile_bp.route("/hubfile/delete", methods=["POST"])
@@ -493,12 +543,12 @@ def _file_page(dataset, filename, address):
 )
 @hubfile_bp.route("/hubfiles/raw/<int:file_id>/<path:filename>", methods=["GET"])
 def raw_file(file_id, filename):
-    # CORS is opened for /hubfiles/raw/* in this feature's init_feature
-    # ({"origins": "*"}), which is what lets tools on other sites (the
-    # FactLabel web app, flamapyIDE) fetch this endpoint cross-origin — same
-    # behaviour as GitHub's raw URLs.
+    # A public file is open to every site (raw_headers), which is what lets
+    # tools on other sites (the FactLabel web app, flamapyIDE) fetch this
+    # endpoint cross-origin — same behaviour as GitHub's raw URLs.
     selected_file = hubfile_service.get_or_404(file_id)
     _abort_unless_readable(selected_file)
+    _open_if_public(selected_file.dataset)
 
     # Security: check that the name matches. A name the file had before it
     # was renamed leads to the one it has (DM-10).
@@ -514,13 +564,7 @@ def raw_file(file_id, filename):
     if not StorageService().exists(selected_file):
         abort(404, description="File missing in storage")
 
-    # Let send_file add the charset once — passing "text/plain; charset=utf-8"
-    # as mimetype makes Flask append another "; charset=utf-8", resulting in
-    # a duplicated parameter that some CORS-capable fetchers (notably the
-    # FactLabel web app) choke on.
-    return StorageService().send(
-        selected_file, mimetype="text/plain", as_attachment=False
-    )
+    return _send_raw(selected_file)
 
 
 def _abort_unless_readable(hubfile):
@@ -575,6 +619,8 @@ def doi_file_raw(doi, filename):
     here because it serves a hubfile)."""
     new_doi = doi_mapping_service.get_new_doi(doi)
     if new_doi:
+        # Where a published DOI went is public: another site follows it.
+        g.raw_is_public = True
         return redirect(
             url_for("hubfile.doi_file_raw", doi=new_doi, filename=filename),
             code=302,
@@ -611,6 +657,7 @@ def _raw_of(dataset, filename, address):
     """The content of the file of ``dataset`` at the path ``filename``, or at
     its name; a path it had before it was renamed leads to the one it has,
     at ``address(path)`` (DM-10)."""
+    _open_if_public(dataset)
     selected_file = next(
         (hf for hf in dataset.files() if filename in (hf.relative_path, hf.name)),
         None,
@@ -624,8 +671,56 @@ def _raw_of(dataset, filename, address):
     if not StorageService().exists(selected_file):
         abort(404, description="File missing on disk")
 
-    # send_file adds the charset itself (see raw_file); uvlhub passed it here
-    # too and answered "charset=utf-8; charset=utf-8".
+    return _send_raw(selected_file)
+
+
+# ── What a raw address answers ───────────────────────────────────────────────
+#
+# A file as it is, on the hub's own origin, whatever its owner uploaded, so
+# nothing it holds may run there: the types of RAW_TYPES go out as what they
+# are, and any other file as text, never as HTML or SVG; the browser guesses
+# no other type (nosniff), and a file it opens is sandboxed, with no script
+# and an origin of its own (CSP sandbox). A public file of a published
+# dataset is open to every site, without credentials (CORS *, D7); a draft's,
+# which its owner alone reads, is not.
+
+
+def raw_mimetype(name: str) -> str:
+    """The type a raw address answers the file ``name`` as."""
+    return RAW_TYPES.get(posixpath.splitext(name.lower())[1], "text/plain")
+
+
+def _send_raw(hubfile):
+    # Let send_file add the charset to text once — passing
+    # "text/plain; charset=utf-8" as mimetype makes Flask append another
+    # "; charset=utf-8", resulting in a duplicated parameter that some
+    # CORS-capable fetchers (notably the FactLabel web app) choke on, and
+    # which uvlhub's DOI route answered.
     return StorageService().send(
-        selected_file, mimetype="text/plain", as_attachment=False
+        hubfile, mimetype=raw_mimetype(hubfile.name), as_attachment=False
     )
+
+
+def _open_if_public(dataset):
+    """Open the answer to every site when anyone may read ``dataset``."""
+    g.raw_is_public = dataset_access.is_public(dataset)
+
+
+@hubfile_bp.after_request
+def raw_headers(response):
+    """The headers of every answer of a raw address: its file's, a redirect
+    to where it went, or an error. A preflight is open to every site, since
+    the answer it asks about says whether its file is."""
+    if request.endpoint not in RAW_ENDPOINTS:
+        return response
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = "sandbox"
+    if request.method == "OPTIONS":
+        response.headers["Access-Control-Allow-Origin"] = "*"
+        response.headers["Access-Control-Allow-Methods"] = "GET, HEAD, OPTIONS"
+        asked = request.headers.get("Access-Control-Request-Headers")
+        if asked:
+            response.headers["Access-Control-Allow-Headers"] = asked
+    elif g.get("raw_is_public"):
+        response.headers["Access-Control-Allow-Origin"] = "*"
+    return response

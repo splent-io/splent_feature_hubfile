@@ -268,13 +268,140 @@ def test_download_raw_and_raw_by_doi(
     assert download.data == b"features\n    Pizza\n"
     assert "attachment" in download.headers["Content-Disposition"]
     assert "file_download_cookie=" in download.headers["Set-Cookie"]
+    # A UVL model is text, which flamapyIDE and FactLabel fetch from their
+    # sites, with no credentials.
     assert raw.content_type == "text/plain; charset=utf-8"
-    assert raw.headers["Access-Control-Allow-Origin"] in (
-        "*",
-        "https://ide.flamapy.org",
-    )
+    assert raw.headers["Access-Control-Allow-Origin"] == "*"
+    assert "Access-Control-Allow-Credentials" not in raw.headers
     assert by_doi.data == raw.data
     assert by_doi.content_type == "text/plain; charset=utf-8"
+
+
+# ── What a raw address answers ───────────────────────────────────────────────
+
+ANOTHER_SITE = "https://fmfactlabel.github.io"
+
+
+def _raw_addresses(test_client, dataset_id, file_id, name):
+    """The three raw addresses of a file: by its id, under the DOI landing
+    (with its slash: the router sends the form without it there) and under
+    the canonical one."""
+    public_id = _public_id(test_client, dataset_id)
+    return (
+        f"/hubfiles/raw/{file_id}/{name}",
+        f"/doi/10.1234/test1/files/raw/{name}/",
+        f"/records/{public_id}/files/raw/{name}",
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "content_type"),
+    [
+        ("paper.pdf", "application/pdf"),
+        ("photo.PNG", "image/png"),
+        ("photo.jpg", "image/jpeg"),
+        ("photo.jpeg", "image/jpeg"),
+        ("animation.gif", "image/gif"),
+        ("photo.webp", "image/webp"),
+        ("page.html", "text/plain; charset=utf-8"),
+        ("drawing.svg", "text/plain; charset=utf-8"),
+        ("readings.csv", "text/plain; charset=utf-8"),
+        ("no_extension", "text/plain; charset=utf-8"),
+    ],
+)
+def test_a_raw_address_answers_a_safe_type_as_itself_and_any_other_as_text(
+    test_client,
+    make_user,
+    make_dataset,
+    make_hubfile,
+    takes_any_file,
+    name,
+    content_type,
+):
+    """Nothing a file holds runs on the hub's origin: PDF and the images a
+    browser shows as they are, anything else as text, never as HTML or
+    SVG; no type guessed, and what the browser opens sandboxed."""
+    with test_client.application.app_context():
+        dataset = make_dataset(make_user())
+        hubfile = make_hubfile(dataset, name=name, content="<svg onload=alert(1)>")
+        dataset_id, file_id = dataset.id, hubfile.id
+
+    for address in _raw_addresses(test_client, dataset_id, file_id, name):
+        response = test_client.get(address)
+
+        assert response.status_code == 200, address
+        assert response.content_type == content_type, address
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.headers["Content-Security-Policy"] == "sandbox"
+
+
+def test_a_public_file_is_open_to_every_site_without_credentials(
+    test_client, make_user, make_dataset, make_hubfile
+):
+    """D7: CORS * at each raw address of a public file of a published
+    dataset, as uvlhub answered /hubfiles/raw/ alone."""
+    dataset_id, file_id = _public_file(
+        test_client, make_user, make_dataset, make_hubfile
+    )
+
+    for address in _raw_addresses(test_client, dataset_id, file_id, "model.uvl"):
+        response = test_client.get(address, headers={"Origin": ANOTHER_SITE})
+
+        assert response.status_code == 200, address
+        assert response.headers["Access-Control-Allow-Origin"] == "*"
+        assert "Access-Control-Allow-Credentials" not in response.headers
+
+
+def test_a_drafts_file_is_open_to_no_other_site(
+    test_client, make_user, make_dataset, make_hubfile, login
+):
+    """Its owner reads it, on the hub; another site gets no CORS for it,
+    nor for a file that is not there."""
+    _, file_id = _public_file(
+        test_client, make_user, make_dataset, make_hubfile, doi=None
+    )
+    login()
+
+    draft = test_client.get(
+        f"/hubfiles/raw/{file_id}/model.uvl", headers={"Origin": ANOTHER_SITE}
+    )
+    missing = test_client.get("/hubfiles/raw/999/model.uvl")
+
+    assert draft.status_code == 200
+    assert "Access-Control-Allow-Origin" not in draft.headers
+    assert draft.headers["Content-Security-Policy"] == "sandbox"
+    assert missing.status_code == 404
+    assert "Access-Control-Allow-Origin" not in missing.headers
+
+
+def test_another_site_follows_a_public_file_to_its_new_name(
+    test_client, make_user, make_dataset, make_hubfile
+):
+    _, _, file_id = _renamed_file(test_client, make_user, make_dataset, make_hubfile)
+
+    old = test_client.get(
+        f"/hubfiles/raw/{file_id}/model.uvl", headers={"Origin": ANOTHER_SITE}
+    )
+
+    assert old.status_code == 308
+    assert old.headers["Access-Control-Allow-Origin"] == "*"
+
+
+def test_a_raw_address_answers_the_preflight_of_any_site(test_client):
+    response = test_client.open(
+        "/doi/10.1234/test1/files/raw/model.uvl/",
+        method="OPTIONS",
+        headers={
+            "Origin": ANOTHER_SITE,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "Accept",
+        },
+    )
+
+    assert response.headers["Access-Control-Allow-Origin"] == "*"
+    assert "GET" in response.headers["Access-Control-Allow-Methods"]
+    assert response.headers["Access-Control-Allow-Headers"] == "Accept"
+    assert "Access-Control-Allow-Credentials" not in response.headers
 
 
 # ── A file of a dataset without a DOI ────────────────────────────────────────
@@ -605,6 +732,16 @@ def test_the_workbench_buttons_are_feather_icons_with_names(
 # ── Upload staging ───────────────────────────────────────────────────────────
 
 
+@pytest.fixture
+def imports_from_github(test_app):
+    """The import from GitHub, which a product may leave out
+    (HUBFILE_GITHUB_IMPORT = false)."""
+    from splent_io.splent_feature_hubfile.routes import imports_from_github
+
+    if not imports_from_github(test_app.config):
+        pytest.skip("the product imports nothing from GitHub")
+
+
 @pytest.mark.parametrize(
     ("extensions", "suggested"),
     [(["*"], "data/readings.csv or data/"), ([".pdf"], "data/file.pdf or data/")],
@@ -616,6 +753,7 @@ def test_the_github_import_suggests_a_file_the_hub_takes(
     storage,
     takes_any_file,
     monkeypatch,
+    imports_from_github,
     extensions,
     suggested,
 ):
@@ -826,7 +964,7 @@ def _github_response(status=200, content=b"features\n    Root", payload=None):
 
 
 def test_upload_from_github_stages_the_raw_file(
-    test_client, make_user, login, store, takes_models
+    test_client, make_user, login, store, takes_models, imports_from_github
 ):
     from splent_io.splent_feature_hubfile.uploads import new_upload_id
 
@@ -860,7 +998,7 @@ def test_upload_from_github_stages_the_raw_file(
 
 
 def test_upload_from_github_validates_its_input(
-    test_client, make_user, login, takes_models
+    test_client, make_user, login, takes_models, imports_from_github
 ):
     with test_client.application.app_context():
         make_user()
@@ -882,7 +1020,7 @@ def test_upload_from_github_validates_its_input(
 
 
 def test_list_github_files_keeps_what_the_hub_takes(
-    test_client, make_user, login, takes_models
+    test_client, make_user, login, takes_models, imports_from_github
 ):
     with test_client.application.app_context():
         make_user()
@@ -905,6 +1043,42 @@ def test_list_github_files_keeps_what_the_hub_takes(
     assert response.get_json() == {"files": ["a.uvl"]}
 
 
+GITHUB_ROUTES = {"/hubfile/upload-github", "/hubfile/list-github-files"}
+
+
+def test_the_github_routes_are_there_when_the_hub_imports_from_github(test_app):
+    from splent_io.splent_feature_hubfile.routes import imports_from_github
+
+    rules = {rule.rule for rule in test_app.url_map.iter_rules()}
+
+    if imports_from_github(test_app.config):
+        assert GITHUB_ROUTES <= rules
+    else:
+        assert GITHUB_ROUTES & rules == set()
+
+
+@pytest.mark.parametrize("imports", [True, False])
+def test_the_github_routes_go_with_their_parameter(imports):
+    """HUBFILE_GITHUB_IMPORT, as an app registers the blueprint: its two
+    routes, or none."""
+    from types import SimpleNamespace
+
+    from splent_io.splent_feature_hubfile.routes import serve_github_import
+
+    added = []
+    state = SimpleNamespace(
+        app=SimpleNamespace(config={"HUBFILE_GITHUB_IMPORT": imports}),
+        add_url_rule=lambda rule, view_func, methods: added.append(
+            (rule, view_func.__name__, tuple(methods))
+        ),
+    )
+
+    serve_github_import(state)
+
+    assert {rule for rule, _, _ in added} == (GITHUB_ROUTES if imports else set())
+    assert all(methods == ("POST",) for _, _, methods in added)
+
+
 # ── The upload zone of dataset's form ────────────────────────────────────────
 
 
@@ -921,6 +1095,15 @@ def test_the_upload_zone_fills_datasets_upload_slot():
     from splent_io.splent_feature_hubfile.hooks import upload_zone
 
     assert upload_zone in get_template_hooks("dataset.form.upload")
+
+
+def test_without_the_github_import_the_zone_has_no_part_of_it(test_client, monkeypatch):
+    monkeypatch.setitem(test_client.application.config, "HUBFILE_GITHUB_IMPORT", False)
+    zone = _zone(test_client)
+
+    assert "data-hubfile-github" not in zone
+    assert "github_repo_url" not in zone
+    assert "data-hubfile-drop" in zone
 
 
 def test_the_upload_zone_carries_its_addresses_and_token(test_client):

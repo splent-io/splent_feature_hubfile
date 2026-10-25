@@ -9,8 +9,9 @@ feature fills it:
 - dataset.view.scripts: CodeMirror and the workbench's own script,
 - dataset.form.upload(preloaded, upload_id): the upload zone of the upload
   form, a dropzone that stages the files in the upload ``upload_id`` (a new
-  one when the form names none) and an import from GitHub, with the files
-  an import from a URL (uvl's) already staged there,
+  one when the form names none) and an import from GitHub, unless
+  HUBFILE_GITHUB_IMPORT is false, with the files an import from a URL
+  (uvl's) already staged there,
 - dataset.form.scripts: this feature's bundle on the upload and edit form,
   ahead of dataset's own, which drives the zone and registers it as the
   provider of dataset's upload contract (window.SPLENT.dataset.uploads).
@@ -139,6 +140,7 @@ def upload_zone(preloaded, upload_id=None):
     Dropzone settings and its help text come from (artifacts.py). Drawing
     it writes nothing: the upload is made when its first file comes."""
     from splent_io.splent_feature_hubfile.artifacts import size_text, upload_limits
+    from splent_io.splent_feature_hubfile.routes import imports_from_github
     from splent_io.splent_feature_hubfile.uploads import new_upload_id
 
     example = workbench_panel()["example"]
@@ -148,6 +150,7 @@ def upload_zone(preloaded, upload_id=None):
         upload_id=upload_id or new_upload_id(),
         limits=upload_limits(),
         size_text=size_text,
+        github_import=imports_from_github(),
         github_path=f"{example} or {posixpath.dirname(example)}/",
     )
 

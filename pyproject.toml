@@ -15,7 +15,6 @@ dependencies = [
     # carry, came in 1.20.0.
     "splent_framework>=1.20.0",
     "requests",
-    "flask-cors==6.0.2",
 ]
 
 [tool.setuptools]
@@ -42,6 +41,7 @@ archetype = "full"
 
 [tool.splent.contract.provides]
 routes     = ["/datasets/unsynchronized/<int:dataset_id>/files/<int:file_id>", "/doi/<path:doi>/files/<string:filename>", "/doi/<path:doi>/files/raw/<path:filename>", "/doi/<path:doi>/files/raw/<path:filename>/", "/hubfile/clear_temp", "/hubfile/delete", "/hubfile/list-github-files", "/hubfile/upload", "/hubfile/upload-github", "/hubfiles/<int:file_id>/workbench-content", "/hubfiles/download/<int:file_id>", "/hubfiles/raw/<int:file_id>/<path:filename>", "/records/<string:public_id>/files/<string:filename>", "/records/<string:public_id>/files/raw/<path:filename>"]
+routes_manual = ["/hubfile/list-github-files", "/hubfile/upload-github"]
 blueprints = ["hubfile_bp"]
 models     = ["Hubfile", "HubfileAlias", "HubfileDownloadRecord", "HubfileViewRecord", "StagedFile", "UploadSession"]
 commands   = ["storage-migrate", "uploads-cleanup"]
@@ -57,7 +57,7 @@ uploads-cleanup = { usage = "[OPTIONS]", help = "Remove the expired uploads unde
 
 [tool.splent.contract.requires]
 features = ["auth", "dataset>=0.10.0"]
-env_vars = ["HUBFILE_FILE_EXTENSIONS", "HUBFILE_FILE_MAX_SIZE", "HUBFILE_MAX_FILES", "HUBFILE_MAX_UNZIPPED_BYTES", "HUBFILE_MAX_ZIP_RATIO", "HUBFILE_STORAGE_BACKEND", "HUBFILE_STORAGE_ROOT", "HUBFILE_TASKS_MODE", "HUBFILE_UNPACK_ARCHIVES", "HUBFILE_UPLOAD_EXPIRY_HOURS", "HUBFILE_ZIP_MAX_SIZE"]
+env_vars = ["HUBFILE_FILE_EXTENSIONS", "HUBFILE_FILE_MAX_SIZE", "HUBFILE_GITHUB_IMPORT", "HUBFILE_MAX_FILES", "HUBFILE_MAX_UNZIPPED_BYTES", "HUBFILE_MAX_ZIP_RATIO", "HUBFILE_STORAGE_BACKEND", "HUBFILE_STORAGE_ROOT", "HUBFILE_TASKS_MODE", "HUBFILE_UNPACK_ARCHIVES", "HUBFILE_UPLOAD_EXPIRY_HOURS", "HUBFILE_ZIP_MAX_SIZE"]
 signals  = ["user-deleting"]
 
 [tool.splent.contract.extensible]
@@ -116,6 +116,9 @@ HUBFILE_MAX_FILES = 20000
 # The most a file of more than 1 MiB may grow from its compressed size; a
 # ZIP bomb grows by a thousand times or more.
 HUBFILE_MAX_ZIP_RATIO = 200
+# Whether the upload zone imports files from a GitHub repository. False
+# leaves out its part of the zone and its routes.
+HUBFILE_GITHUB_IMPORT = true
 
 # ── Parameters ────────────────────────────────────────────────────────────
 # The type and limits of each key above, which product:validate checks a
@@ -136,3 +139,4 @@ HUBFILE_ZIP_MAX_SIZE = { type = "size", bind = "derivation", help = "Largest ZIP
 HUBFILE_MAX_UNZIPPED_BYTES = { type = "int", min = 1, bind = "derivation", help = "Most bytes the ZIPs of one upload may unpack to." }
 HUBFILE_MAX_FILES = { type = "int", min = 1, bind = "derivation", help = "Most files the ZIPs of one upload may hold." }
 HUBFILE_MAX_ZIP_RATIO = { type = "int", min = 1, bind = "derivation", help = "Most a file of more than 1 MiB may grow from its compressed size." }
+HUBFILE_GITHUB_IMPORT = { type = "bool", bind = "derivation", help = "Whether the upload zone imports files from GitHub. False leaves out its part of the zone and its routes." }

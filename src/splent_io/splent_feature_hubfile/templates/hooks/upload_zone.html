@@ -11,6 +11,9 @@
    largest file, and a ZIP's (artifacts.upload_limits), whose extensions are
    none when the hub unpacks no ZIP: the zone's checks and the text below
    come from them, as the server's do.
+   github_import: whether the zone imports from GitHub
+   (HUBFILE_GITHUB_IMPORT); without it, neither its part below nor its
+   routes are there.
    github_path: what the GitHub import's path suggests, a file of the hub's
    and its folder (hooks.workbench_panel).
 
@@ -63,6 +66,7 @@
     </nav>
 
     {# ── Import from GitHub ── #}
+    {% if github_import %}
     <div class="hubfile-github mt-4 pt-4 border-top"
          data-hubfile-github
          data-file-url="{{ url_for('hubfile.upload_from_github') }}"
@@ -92,4 +96,5 @@
         <button type="button" id="github_upload_btn" class="btn btn-sm btn-primary">Upload from GitHub</button>
         <div id="github_upload_status" class="mt-3 small" role="status"></div>
     </div>
+    {% endif %}
 </div>

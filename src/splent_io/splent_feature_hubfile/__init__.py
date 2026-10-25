@@ -19,8 +19,6 @@ UPLOAD_ENDPOINTS = ("hubfile.upload_file",)
 
 
 def init_feature(app):
-    from flask_cors import CORS
-
     from splent_io.splent_feature_hubfile import artifacts
 
     # config.inject_config has run, and the framework has resolved the
@@ -53,10 +51,10 @@ def init_feature(app):
     app.add_template_global(artifacts.files_noun, name="hubfile_files_noun")
     app.add_template_global(artifacts.accept, name="hubfile_accept")
 
-    # The raw text of a file is readable from any site, like GitHub's raw
-    # URLs: FactLabel and the Flamapy IDE fetch it from their own origins.
-    # uvlhub set this in its app factory.
-    CORS(app, resources={r"/hubfiles/raw/*": {"origins": "*"}})
+    # The raw content of a public file is readable from any site, like
+    # GitHub's raw URLs: FactLabel and the Flamapy IDE fetch it from their
+    # own origins. routes.raw_headers says so on each answer; uvlhub opened
+    # /hubfiles/raw/* in its app factory.
 
 
 def cap_the_uploads(app):
