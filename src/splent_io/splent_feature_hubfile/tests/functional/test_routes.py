@@ -57,6 +57,14 @@ def _public_id(test_client, dataset_id):
         return db.session.get(DataSet, dataset_id).public_id
 
 
+def _panel_nouns(test_client):
+    """What the workbench calls the files of this product's hub."""
+    from splent_io.splent_feature_hubfile.hooks import workbench_panel
+
+    with test_client.application.app_context():
+        return workbench_panel()["nouns"]
+
+
 def _panel_key(test_client):
     """The key of the file's panel in this product: its one file type's."""
     from splent_io.splent_feature_hubfile.hooks import workbench_panel
@@ -97,7 +105,9 @@ def test_dataset_page_shows_the_workbench(
     assert "No models in this dataset yet" not in body
     assert 'id="workbench-editor"' in body
     assert 'id="file-tree"' in body
-    assert "2 models" in body
+    # What the hub calls its files: models in a hub of UVL models, files in
+    # an app without the feature that names them.
+    assert f"2 {_panel_nouns(test_client)}" in body
     # CodeMirror ships in the feature's workbench bundle (SD-01): the page
     # asks no other site, and serves no vendored copy.
     assert "/hubfile/dist/workbench.bundle.js" in body
