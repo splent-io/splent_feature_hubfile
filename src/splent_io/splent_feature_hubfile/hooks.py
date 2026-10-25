@@ -23,8 +23,8 @@ imports them:
   call the files of a hub whose one type is ``kind`` (None when it takes
   several), as {"noun": "file", "nouns": "files", "example": a path for the
   GitHub import, "storage": the prefix of the keys the workbench remembers
-  its collapsed panels under, "key": the panel's, the type's name}; uvl's
-  are models, as in uvlhub,
+  its collapsed panels under, "key": the key of the file's panel, the
+  type's name by default}; uvl's are models, as in uvlhub,
 - hubfile.workbench.file_view(hubfile): how the panel shows a file, as
   {"mode": the CodeMirror mode, "logo": an image for the panel's header,
   "label": the name of the format}; a file no feature knows is plain text
