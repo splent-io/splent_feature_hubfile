@@ -362,9 +362,8 @@ def size_in_bytes(value) -> int | None:
 
 
 def size_text(size: int) -> str:
-    """10 MB, 512 KB or 100 bytes, rounded to one decimal."""
-    for unit, factor in (("GB", 1024**3), ("MB", 1024**2), ("KB", 1024)):
-        if size >= factor:
-            text = f"{size / factor:.1f}".removesuffix(".0")
-            return f"{text} {unit}"
-    return f"{size} bytes"
+    """10 MB, 512 KB or 100 bytes, rounded to one decimal: the framework's
+    format_size, the way every page says a size."""
+    from splent_framework.sizes import format_size
+
+    return format_size(size)
