@@ -37,7 +37,7 @@
      data-preloaded="{{ preloaded | tojson | forceescape }}">
 
     <div class="hubfile-drop text-center p-4" data-hubfile-drop>
-        <i data-feather="upload-cloud" class="hubfile-drop-icon mb-2" aria-hidden="true"></i>
+        {{ icon('upload-cloud', size=24, class_='hubfile-drop-icon mb-2') }}
         {% if not extensions %}
         <p class="mb-0">This site takes no files yet.</p>
         {% else %}

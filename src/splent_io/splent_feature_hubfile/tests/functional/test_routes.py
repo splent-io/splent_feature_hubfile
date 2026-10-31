@@ -726,7 +726,7 @@ def test_a_file_no_feature_knows_is_plain_text_under_its_label(
     assert "uvl_logo" not in body
 
 
-def test_the_workbench_buttons_are_feather_icons_with_names(
+def test_the_workbench_buttons_are_icons_with_names(
     test_client, make_user, make_dataset, make_hubfile
 ):
     _public_file(test_client, make_user, make_dataset, make_hubfile)
@@ -739,7 +739,7 @@ def test_the_workbench_buttons_are_feather_icons_with_names(
     assert len(buttons) == 5  # previous, next, collapse, copy, export
     for button in buttons:
         assert "aria-label=" in button.split(">", 1)[0], button
-        assert "data-feather=" in button
+        assert 'class="splent-icon' in button
 
 
 # ── Upload staging ───────────────────────────────────────────────────────────
@@ -1202,10 +1202,10 @@ def test_the_staged_files_reach_the_script_as_json_and_never_as_markup(
     assert json.loads(html.unescape(value)) == staged
 
 
-def test_the_upload_zone_draws_feather_icons_and_its_own_styles(test_client):
+def test_the_upload_zone_draws_its_icons_and_its_own_styles(test_client):
     zone = _zone(test_client)
 
-    assert 'data-feather="upload-cloud"' in zone
+    assert 'class="splent-icon hubfile-drop-icon' in zone
     assert "ki-duotone" not in zone
     assert "/hubfile/css/hubfile.css" in zone
 

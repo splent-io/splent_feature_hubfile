@@ -20,7 +20,7 @@
 
         <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-prev"
                 data-bs-toggle="tooltip" title="Previous {{ panel.noun }}" aria-label="Previous {{ panel.noun }}">
-            <i data-feather="chevron-left" aria-hidden="true"></i>
+            {{ icon('chevron-left', size=24) }}
         </button>
 
         <div class="dropdown flex-grow-1 flex-md-grow-0 file-picker">
@@ -32,7 +32,7 @@
                     id="file-picker-toggle"
                     title="Browse {{ panel.nouns }} in this dataset">
                 <span class="file-picker-tag px-2 d-inline-flex align-items-center fw-bold text-white text-uppercase">
-                    <i data-feather="search" class="me-1" aria-hidden="true"></i>
+                    {{ icon('search', size=24, class_='me-1') }}
                     {{ panel.noun | capitalize }}
                 </span>
                 <span class="file-picker-name flex-grow-1 d-inline-flex align-items-center px-3 font-monospace text-truncate">
@@ -41,7 +41,7 @@
             </button>
             <div class="dropdown-menu p-3 shadow file-picker-menu">
                 <div class="position-relative mb-2">
-                    <i data-feather="search" class="file-picker-search-icon text-muted" aria-hidden="true"></i>
+                    {{ icon('search', size=24, class_='file-picker-search-icon text-muted') }}
                     <input type="text"
                            class="form-control form-control-sm file-picker-search"
                            id="file-picker-search"
@@ -55,7 +55,7 @@
 
         <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-next"
                 data-bs-toggle="tooltip" title="Next {{ panel.noun }}" aria-label="Next {{ panel.noun }}">
-            <i data-feather="chevron-right" aria-hidden="true"></i>
+            {{ icon('chevron-right', size=24) }}
         </button>
 
         <span class="text-muted small ms-1" id="workbench-counter">
@@ -81,7 +81,7 @@
                             data-bs-toggle="tooltip"
                             title="Collapse / expand"
                             aria-label="Collapse / expand">
-                        <i data-feather="chevron-down" class="panel-toggle-icon" aria-hidden="true"></i>
+                        {{ icon('chevron-down', size=24, class_='panel-toggle-icon') }}
                     </button>
                     {# The format of the open file: the logo the feature that
                        knows it gives (uvl's UVL logo), else its name. #}
@@ -95,12 +95,12 @@
                 <div class="d-flex align-items-center gap-2 panel-header-actions flex-wrap">
                     <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-copy"
                             data-bs-toggle="tooltip" title="Copy to clipboard" aria-label="Copy to clipboard">
-                        <i data-feather="copy" aria-hidden="true"></i>
+                        {{ icon('copy', size=24) }}
                     </button>
                     <div class="dropdown">
                         <button class="btn btn-sm btn-light hubfile-icon-btn dropdown-toggle" type="button"
                                 data-bs-toggle="dropdown" aria-expanded="false" title="Export {{ panel.noun }}" aria-label="Export {{ panel.noun }}">
-                            <i data-feather="download" aria-hidden="true"></i>
+                            {{ icon('download', size=24) }}
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end" id="workbench-export-menu">
                             {# The file itself, named by its format. #}
