@@ -16,7 +16,7 @@ TEMPLATE = PACKAGE / "templates" / "hooks" / "workbench_scripts.html"
 
 def _style():
     text = TEMPLATE.read_text(encoding="utf-8")
-    match = re.search(r"<style>(.*?)</style>", text, flags=re.S)
+    match = re.search(r"<style\b[^>]*>(.*?)</style>", text, flags=re.S)
     assert match, "the workbench writes no styles"
     return re.sub(r"/\*.*?\*/", "", match.group(1), flags=re.S)
 

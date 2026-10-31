@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="{{ url_for('hubfile.assets', subfolder='dist', filename='workbench.css') }}">
 <script src="{{ url_for('hubfile.assets', subfolder='dist', filename='workbench.bundle.js') }}" nonce="{{ csp_nonce() }}"></script>
 
-<style>
+<style nonce="{{ csp_nonce() }}">
     /* Panels */
     .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
     .panel-toggle-icon { transition: transform 0.15s ease-in-out; }
@@ -100,21 +100,22 @@
     .workbench-panels .CodeMirror pre.CodeMirror-line { white-space: pre !important; }
     .workbench-panels .CodeMirror-scroll { overflow-x: auto !important; }
 
-    /* CodeMirror colours. Bootstrap 5.2 has no colour modes, so the light
-       theme is the only one. */
+    /* CodeMirror colours, from Bootstrap 5.3's variables, which follow the
+       light and dark modes (data-bs-theme); the values after them are the
+       light ones, for a shell without those variables. */
     .CodeMirror {
-        background: #fbfbfd;
-        color: #1f2937;
+        background: var(--bs-body-bg, #fbfbfd);
+        color: var(--bs-body-color, #1f2937);
     }
     .CodeMirror-gutters {
-        background: #f3f4f6;
-        border-right: 1px solid #e5e7eb;
+        background: var(--bs-tertiary-bg, #f3f4f6);
+        border-right: 1px solid var(--bs-border-color, #e5e7eb);
     }
-    .CodeMirror-linenumber { color: #9ca3af; }
-    .CodeMirror-cursor { border-left: 1px solid #111827; }
-    .CodeMirror-selected { background: #dbeafe !important; }
-    .CodeMirror-activeline-background { background: rgba(147, 197, 253, 0.12); }
-    .CodeMirror-foldmarker { color: #2563eb; text-shadow: none; }
+    .CodeMirror-linenumber { color: var(--bs-secondary-color, #9ca3af); }
+    .CodeMirror-cursor { border-left: 1px solid var(--bs-emphasis-color, #111827); }
+    .CodeMirror-selected { background: var(--bs-primary-bg-subtle, #dbeafe) !important; }
+    .CodeMirror-activeline-background { background: rgba(var(--bs-primary-rgb, 147, 197, 253), 0.12); }
+    .CodeMirror-foldmarker { color: var(--bs-primary, #2563eb); text-shadow: none; }
 
     /* Hide Bootstrap's dropdown caret on icon-only export button (the icon
        itself communicates action; caret would look cramped in a 30×30 square). */
