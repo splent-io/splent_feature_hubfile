@@ -212,7 +212,7 @@ def test_a_zip_keeps_its_folders_in_the_dataset(browser, tmp_path):
                 links = [
                     a
                     for a in browser.find_elements(
-                        By.CSS_SELECTOR, "#unsynchronizedDatasetsTable a"
+                        By.CSS_SELECTOR, "#myDatasetsTable a"
                     )
                     if a.text == title
                 ]
@@ -239,25 +239,35 @@ def test_a_zip_keeps_its_folders_in_the_dataset(browser, tmp_path):
             if title in r.text
         ]
         for row in rows[:1]:
+            # Its row's menu, then the framework's confirmation.
+            _click(
+                browser,
+                row.find_element(By.CSS_SELECTOR, "[aria-label^='More actions for']"),
+            )
             _click(
                 browser,
                 row.find_element(
-                    By.CSS_SELECTOR, "[data-bs-target='#deleteDatasetModal']"
+                    By.CSS_SELECTOR, "form[action*='/dataset/delete/'] [type=submit]"
                 ),
             )
-            wait.until(EC.visibility_of_element_located((By.ID, "deleteDatasetModal")))
-            _click(
-                browser,
-                browser.find_element(
-                    By.CSS_SELECTOR, "#deleteDatasetForm [type=submit]"
-                ),
+            accept = wait.until(
+                EC.visibility_of_element_located(
+                    (
+                        By.CSS_SELECTOR,
+                        "[aria-labelledby='splent-confirm-title'] .btn-danger",
+                    )
+                )
             )
-            wait.until(lambda d: "/datasets/list" in d.current_url)
+            _click(browser, accept)
+            wait.until(EC.staleness_of(row))
 
 
 def test_the_import_from_github_stages_a_file_of_a_public_repository(browser):
     # Needs the server to reach GitHub; no credentials are involved.
     _, wait = _upload_step(browser)
+    # The import is a tab of its own, next to the upload from the computer.
+    _click(browser, browser.find_element(By.ID, "hubfile_source_github_tab"))
+    wait.until(lambda d: d.find_element(By.ID, "github_repo_url").is_displayed())
     browser.find_element(By.ID, "github_repo_url").send_keys(
         "https://github.com/Universal-Variability-Language/uvl-models"
     )
