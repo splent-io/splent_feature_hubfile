@@ -36,6 +36,7 @@
      data-csrf-token="{{ csrf_token() }}"
      data-preloaded="{{ preloaded | tojson | forceescape }}">
 
+    {% set drop %}
     <div class="hubfile-drop text-center p-4" data-hubfile-drop>
         {{ icon('upload-cloud', size=24, class_='hubfile-drop-icon mb-2') }}
         {% if not extensions %}
@@ -60,21 +61,20 @@
         {% endif %}
     </div>
 
-    <ul class="list-group mt-3 hubfile-upload-list" data-hubfile-previews aria-live="polite"></ul>
-    <nav aria-label="Uploaded files pages">
-        <ul class="pagination pagination-sm mt-3 mb-0" data-hubfile-pages hidden></ul>
-    </nav>
+    {% endset %}
 
-    {# ── Import from GitHub ── #}
+    {#- The import from GitHub is the other way in: a tab of its own, so
+        nothing in it reads as needed for an upload from the computer. #}
     {% if github_import %}
-    <div class="hubfile-github mt-4 pt-4 border-top"
+    {% set github_form %}
+    <div class="hubfile-github"
          data-hubfile-github
          data-file-url="{{ url_for('hubfile.upload_from_github') }}"
          data-list-url="{{ url_for('hubfile.list_github_files') }}">
-        <h3 class="h5 mb-3">Or, upload from GitHub</h3>
+        <p class="text-muted small mb-3">Bring files from a public GitHub repository, a single file or a folder whose files you pick next.</p>
         <div class="mb-3">
-            <label class="form-label" for="github_repo_url">Repository URL <span class="text-danger" aria-hidden="true">*</span></label>
-            <input type="text" id="github_repo_url" class="form-control" placeholder="https://github.com/username/repo" />
+            <label class="form-label" for="github_repo_url">Repository URL</label>
+            <input type="url" id="github_repo_url" class="form-control" placeholder="https://github.com/username/repo" />
         </div>
         <div class="row g-3 mb-3">
             <div class="col-md-6">
@@ -82,7 +82,7 @@
                 <input type="text" id="github_branch" class="form-control" placeholder="main" value="main" />
             </div>
             <div class="col-md-6">
-                <label class="form-label" for="github_path">Path (file or folder) <span class="text-danger" aria-hidden="true">*</span></label>
+                <label class="form-label" for="github_path">Path of a file or folder</label>
                 <input type="text" id="github_path" class="form-control" placeholder="{{ github_path }}" />
             </div>
         </div>
@@ -96,5 +96,35 @@
         <button type="button" id="github_upload_btn" class="btn btn-sm btn-primary">Upload from GitHub</button>
         <div id="github_upload_status" class="mt-3 small" role="status"></div>
     </div>
+    {% endset %}
     {% endif %}
+
+    {% if github_import %}
+    <ul class="nav nav-tabs hubfile-sources mb-3" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="hubfile_source_device_tab" type="button" role="tab"
+                    data-bs-toggle="tab" data-bs-target="#hubfile_source_device"
+                    aria-controls="hubfile_source_device" aria-selected="true">From your computer</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="hubfile_source_github_tab" type="button" role="tab"
+                    data-bs-toggle="tab" data-bs-target="#hubfile_source_github"
+                    aria-controls="hubfile_source_github" aria-selected="false">From GitHub</button>
+        </li>
+    </ul>
+    <div class="tab-content">
+        <div class="tab-pane fade show active" id="hubfile_source_device" role="tabpanel" aria-labelledby="hubfile_source_device_tab" tabindex="0">
+{{ drop }}        </div>
+        <div class="tab-pane fade" id="hubfile_source_github" role="tabpanel" aria-labelledby="hubfile_source_github_tab" tabindex="0">
+            {{ github_form }}
+        </div>
+    </div>
+    {% else %}
+{{ drop }}    {% endif %}
+
+    <ul class="list-group mt-3 hubfile-upload-list" data-hubfile-previews aria-live="polite"></ul>
+    <nav aria-label="Uploaded files pages">
+        <ul class="pagination pagination-sm mt-3 mb-0" data-hubfile-pages hidden></ul>
+    </nav>
+
 </div>

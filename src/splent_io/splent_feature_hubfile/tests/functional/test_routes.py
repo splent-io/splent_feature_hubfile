@@ -1119,6 +1119,20 @@ def test_without_the_github_import_the_zone_has_no_part_of_it(test_client, monke
     assert "data-hubfile-drop" in zone
 
 
+def test_the_github_import_is_a_tab_that_asks_for_nothing(test_client, monkeypatch):
+    # An upload from the computer is the way in; the import from GitHub sits
+    # in a tab of its own, and none of its fields reads as required (RU-04).
+    monkeypatch.setitem(test_client.application.config, "HUBFILE_GITHUB_IMPORT", True)
+    zone = _zone(test_client)
+
+    assert 'data-bs-target="#hubfile_source_device"' in zone
+    assert 'data-bs-target="#hubfile_source_github"' in zone
+    github = zone[zone.index('id="hubfile_source_github"') :]
+    assert "data-hubfile-github" in github
+    assert "text-danger" not in github
+    assert " required" not in github
+
+
 def test_the_upload_zone_carries_its_addresses_and_token(test_client):
     zone = _zone(test_client)
     root = re.search(r'<div class="hubfile-upload"[^>]*>', zone).group(0)
