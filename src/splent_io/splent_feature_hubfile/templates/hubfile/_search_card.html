@@ -1,0 +1,53 @@
+{#- One file found by the search, as explore draws it: a Mustache template
+    ([[ ]]) over the result /api/v1/search gives (search_sources.py,
+    present). -#}
+<div class="row">
+  <div class="col-12 mb-4">
+    <div class="card">
+      <div class="card-body">
+
+        <!-- Its name and kind -->
+        <div class="d-flex align-items-center justify-content-between">
+          <h3 class="h5 mb-0 text-break">
+            <a href="[[url]]">
+              [[filename]]
+            </a>
+          </h3>
+          <span class="badge bg-primary">[[type_label]]</span>
+        </div>
+
+
+        <!-- Its dataset -->
+        <p class="text-muted mt-2 mb-1">
+          {{ _('Belongs to') }}
+          <a href="[[landing_path]]">
+            [[dataset_title]]
+          </a>
+        </p>
+
+        <!-- Size + Checksum -->
+        <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+          <span class="badge bg-light text-muted">
+            {{ _('Size') }} [[size_in_human_format]]
+          </span>
+        </div>
+
+        <!-- View and download -->
+        <div class="mt-3">
+          <a href="[[url]]"
+             class="btn btn-sm btn-outline-secondary explore-result-button me-2 d-inline-flex align-items-center gap-1">
+            [[& icons.view]]
+            {{ _('View') }}
+          </a>
+
+          <a href="/hubfiles/download/[[id]]"
+             class="btn btn-sm btn-outline-secondary explore-result-button d-inline-flex align-items-center gap-1">
+            [[& icons.download]]
+            {{ _('Download') }} ([[size_in_human_format]])
+          </a>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>

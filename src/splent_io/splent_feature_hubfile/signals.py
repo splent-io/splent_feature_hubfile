@@ -51,3 +51,37 @@ def forget_the_account(sender, user, session, **kwargs):
     for upload in session.query(UploadSession).filter_by(user_id=user.id):
         storage.delete_after_commit(storage.upload_prefix(upload.id), session)
         session.delete(upload)
+
+
+# ── The search ───────────────────────────────────────────────────────────────
+#
+# A version published, edited or withdrawn can change which version its
+# lineage shows, and so which files the search holds (search_sources.py).
+
+
+@connect_signal("dataset-published", "splent_feature_hubfile")
+def search_follows_a_publication(sender, dataset, **kwargs):
+    from splent_io.splent_feature_hubfile.search_sources import index_files_of
+
+    index_files_of(dataset)
+
+
+@connect_signal("dataset-updated", "splent_feature_hubfile")
+def search_follows_an_edit(sender, dataset, **kwargs):
+    from splent_io.splent_feature_hubfile.search_sources import index_files_of
+
+    index_files_of(dataset)
+
+
+@connect_signal("dataset-withdrawn", "splent_feature_hubfile")
+def search_follows_a_withdrawal(sender, dataset, **kwargs):
+    from splent_io.splent_feature_hubfile.search_sources import index_files_of
+
+    index_files_of(dataset)
+
+
+@connect_signal("dataset-deleted", "splent_feature_hubfile")
+def search_forgets_a_deletion(sender, dataset_id, **kwargs):
+    from splent_io.splent_feature_hubfile.search_sources import forget_files_of
+
+    forget_files_of(dataset_id)

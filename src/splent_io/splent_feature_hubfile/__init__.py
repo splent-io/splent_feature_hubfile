@@ -45,6 +45,14 @@ def init_feature(app):
 
     cap_the_uploads(app)
 
+    # The files of the published datasets, for a search feature and explore
+    # to browse (search_sources.py).
+    from splent_io.splent_feature_hubfile.search_sources import (
+        register as register_search_source,
+    )
+
+    register_search_source(app)
+
     # What dataset's forms call the files and which extensions their file
     # inputs take, from the types the hub takes: dataset cannot import this
     # feature, which stands on it.
