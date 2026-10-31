@@ -385,7 +385,9 @@ export function initializeUploadZone() {
         name: info.name,
         part: info.part,
         size: info.size || 0,
-        label: "Imported",
+        // The page names where they came from: an import, or an upload the
+        // form had staged before (dataset's form memory).
+        label: info.label || "Imported",
     }));
 
     initializeGithubUpload(zone.querySelector("[data-hubfile-github]"), {
