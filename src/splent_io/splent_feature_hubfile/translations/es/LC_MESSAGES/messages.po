@@ -97,3 +97,8 @@ msgstr "Copiar el código"
 msgid "Code of the %(noun)s"
 msgstr "Código del %(noun)s"
 
+msgid "The file could not be read."
+msgstr "No se ha podido leer el fichero."
+
+msgid "This copy was repaired after it was published so that today's tools can read it. Download gives the file as published."
+msgstr "Esta copia se reparó después de publicarla para que las herramientas actuales puedan leerla. La descarga da el fichero tal como se publicó."

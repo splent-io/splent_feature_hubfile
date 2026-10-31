@@ -74,6 +74,8 @@ TRASH = "trash"
 #: The folder of a dataset's own files in the layout of hubfile 0.4, next to
 #: one folder per derived format.
 LEGACY_SOURCE_FOLDER = "uvl"
+#: The derived artifact that holds a repaired, readable copy of a file.
+READABLE = "readable"
 
 CHUNK = 64 * 1024
 
@@ -529,8 +531,13 @@ class StorageService:
         and factlabel parse files by path, and some of their readers go by
         the extension, which a key does not carry. A link to the content,
         gone when the block ends."""
-        with self.backend.local_file(self.key_of(hubfile)) as path:
-            extension = local_extension(hubfile.name)
+        with self._named(self.key_of(hubfile), hubfile.name) as path:
+            yield path
+
+    @contextmanager
+    def _named(self, key: str, name: str):
+        with self.backend.local_file(key) as path:
+            extension = local_extension(name)
             if not extension or path.lower().endswith(extension):
                 yield path
                 return
@@ -541,6 +548,45 @@ class StorageService:
                 except OSError:
                     shutil.copyfile(path, named)
                 yield named
+
+    # ── A readable copy, beside what was published ──
+    #
+    # A file published years ago may be one today's tools cannot read (a
+    # model in a dialect its parser no longer takes). Its bytes are what its
+    # DOI cites and stay the file's; a repaired copy, when someone made one,
+    # is kept beside it as a derived artifact (READABLE), and what analyses
+    # or shows the file reads that instead, saying so.
+
+    def readable_key(self, hubfile) -> str | None:
+        """The key of the repaired copy of ``hubfile``, or None without one."""
+        key = self.derived_key(hubfile, READABLE)
+        return key if self.backend.exists(key) else None
+
+    def has_readable(self, hubfile) -> bool:
+        return self.readable_key(hubfile) is not None
+
+    @contextmanager
+    def readable_file(self, hubfile):
+        """A path to read ``hubfile`` from for an analysis: its repaired
+        copy when it has one, its own content otherwise."""
+        key = self.readable_key(hubfile) or self.key_of(hubfile)
+        with self._named(key, hubfile.name) as path:
+            yield path
+
+    def read_readable_text(self, hubfile, encoding="utf-8") -> tuple[str, bool]:
+        """(the text to show of ``hubfile``, whether it is its repaired
+        copy rather than what was published)."""
+        key = self.readable_key(hubfile)
+        if key is None:
+            return self.read_text(hubfile, encoding), False
+        with self.backend.open(key) as handle:
+            return handle.read().decode(encoding), True
+
+    def put_readable(self, hubfile, source_path: str) -> None:
+        """Keep the file at ``source_path`` as the repaired copy of
+        ``hubfile``."""
+        with self.writing_derived(hubfile, READABLE) as path:
+            shutil.copyfile(source_path, path)
 
     def open(self, hubfile):
         return self.backend.open(self.key_of(hubfile))

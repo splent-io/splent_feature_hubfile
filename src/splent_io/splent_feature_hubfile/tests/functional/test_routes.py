@@ -7,7 +7,7 @@ import io
 import json
 import os
 import re
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from splent_framework.hooks import template_hooks
@@ -332,6 +332,33 @@ def test_workbench_content(test_client, make_user, make_dataset, make_hubfile):
     assert data["download_url"] == f"/hubfiles/download/{file_id}"
     assert data["raw_url"] == f"/hubfiles/raw/{file_id}/model.uvl"
     assert data["view_url"] == "/doi/10.1234/test1/files/model.uvl"
+    assert data["repaired_notice"] is None
+
+
+def test_a_repaired_copy_is_shown_saying_so_and_the_download_stays_published(
+    test_client, make_user, make_dataset, make_hubfile, tmp_path
+):
+    """A model repaired after it was published shows its readable copy in
+    the workbench, with a notice; its download is what was published."""
+    from splent_framework.db import db
+
+    from splent_io.splent_feature_hubfile.models import Hubfile
+    from splent_io.splent_feature_hubfile.storage import StorageService
+
+    _, file_id = _public_file(test_client, make_user, make_dataset, make_hubfile)
+    repaired = tmp_path / "repaired.uvl"
+    repaired.write_text('features\n    "Pizza"\n')
+    with test_client.application.app_context():
+        StorageService().put_readable(db.session.get(Hubfile, file_id), str(repaired))
+
+    data = test_client.get(f"/hubfiles/{file_id}/workbench-content").get_json()
+    download = test_client.get(f"/hubfiles/download/{file_id}")
+
+    assert data["content"] == 'features\n    "Pizza"\n'
+    assert "repaired after it was published" in data["repaired_notice"]
+    assert download.get_data(as_text=True) == "features\n    Pizza\n"
+    plain = test_client.get(f"/hubfiles/{file_id}/workbench-content").get_json()
+    assert plain["repaired_notice"]
 
 
 def test_download_raw_and_raw_by_doi(
@@ -1047,11 +1074,16 @@ def test_a_zip_is_staged_file_by_file(
     ]
 
 
-def _github_response(status=200, content=b"features\n    Root", payload=None):
-    resp = MagicMock(status_code=status, content=content)
-    resp.json.return_value = payload
-    resp.raise_for_status.return_value = None
-    return resp
+def _github_body(content=b"features\n    Root", payload=None):
+    """What the safe fetch answers: the bytes of the file, or the API's JSON."""
+    from splent_framework.fetch import Fetched
+
+    if payload is not None:
+        content = json.dumps(payload).encode()
+    return Fetched(content, "application/octet-stream", "")
+
+
+FETCH = "splent_io.splent_feature_hubfile.routes.fetch"
 
 
 def test_upload_from_github_stages_the_raw_file(
@@ -1064,10 +1096,7 @@ def test_upload_from_github_stages_the_raw_file(
     login()
     upload_id = new_upload_id()
 
-    with patch(
-        "splent_io.splent_feature_hubfile.routes.requests.get",
-        return_value=_github_response(),
-    ) as get:
+    with patch(FETCH, return_value=_github_body()) as fetch:
         response = test_client.post(
             "/hubfile/upload-github",
             json={
@@ -1080,9 +1109,15 @@ def test_upload_from_github_stages_the_raw_file(
         )
 
     assert response.status_code == 200
-    get.assert_called_once_with(
-        "https://raw.githubusercontent.com/o/r/dev/m/a.uvl", timeout=10
+    # Through the safe fetch: GitHub's hosts only, within the type's size.
+    assert fetch.call_args.args == (
+        "https://raw.githubusercontent.com/o/r/dev/m/a.uvl",
     )
+    assert set(fetch.call_args.kwargs["allowed_hosts"]) == {
+        "raw.githubusercontent.com",
+        "api.github.com",
+    }
+    assert fetch.call_args.kwargs["max_bytes"] > 0
     body = response.get_json()
     assert (body["part"], body["files"][0]["name"]) == ("gh1", "a.uvl")
     assert len(os.listdir(store / "uploads" / upload_id)) == 1
@@ -1101,10 +1136,7 @@ def test_upload_from_github_validates_its_input(
     assert post({"file_path": "a.uvl"}) == 400
     assert post({"github_url": "https://github.com/o/r"}) == 400
     assert post({"github_url": "https://gitlab.com/o/r", "file_path": "a.uvl"}) == 400
-    with patch(
-        "splent_io.splent_feature_hubfile.routes.requests.get",
-        return_value=_github_response(),
-    ):
+    with patch(FETCH, return_value=_github_body()):
         assert (
             post({"github_url": "https://github.com/o/r", "file_path": "a.pdf"}) == 400
         )
@@ -1122,16 +1154,47 @@ def test_list_github_files_keeps_what_the_hub_takes(
         {"type": "dir", "name": "nested.uvl"},
     ]
 
-    with patch(
-        "splent_io.splent_feature_hubfile.routes.requests.get",
-        return_value=_github_response(payload=listing),
-    ):
+    with patch(FETCH, return_value=_github_body(payload=listing)) as fetch:
         response = test_client.post(
             "/hubfile/list-github-files",
             json={"github_url": "github.com/o/r", "folder_path": "models"},
         )
 
     assert response.get_json() == {"files": ["a.uvl"]}
+    assert fetch.call_args.args == (
+        "https://api.github.com/repos/o/r/contents/models?ref=main",
+    )
+
+
+def test_a_github_import_says_why_it_failed_in_words(
+    test_client, make_user, login, takes_models, imports_from_github
+):
+    """A file GitHub does not have is a 404 with a hint, any other refusal of
+    the safe fetch is its own words, and nothing answers an exception's
+    text."""
+    from splent_framework.fetch import FetchError
+
+    with test_client.application.app_context():
+        make_user()
+    login()
+    payload = {"github_url": "https://github.com/o/r", "file_path": "a.uvl"}
+
+    with patch(
+        FETCH,
+        side_effect=FetchError("The file could not be fetched (HTTP 404).", status=404),
+    ):
+        missing = test_client.post("/hubfile/upload-github", json=payload)
+    with patch(FETCH, side_effect=FetchError("The file is larger than 10 bytes.")):
+        too_big = test_client.post("/hubfile/upload-github", json=payload)
+    with patch(FETCH, side_effect=RuntimeError("password=hunter2")):
+        broken = test_client.post("/hubfile/upload-github", json=payload)
+
+    assert missing.status_code == 404
+    assert "Check repository, branch, and path" in missing.get_json()["message"]
+    assert too_big.status_code == 400
+    assert too_big.get_json()["message"] == "The file is larger than 10 bytes."
+    assert broken.status_code == 500
+    assert "hunter2" not in broken.get_data(as_text=True)
 
 
 GITHUB_ROUTES = {"/hubfile/upload-github", "/hubfile/list-github-files"}

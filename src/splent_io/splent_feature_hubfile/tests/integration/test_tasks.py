@@ -1,8 +1,9 @@
-"""run_task: the background work of the domain features in its three modes."""
+"""run_task: the background work of the domain features, on the framework's
+tasks, or right away with HUBFILE_TASKS_MODE = "sync"."""
 
-import sys
-import types
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
+
+from splent_framework.tasks import TaskRun
 
 from splent_io.splent_feature_hubfile import tasks
 
@@ -22,53 +23,34 @@ def test_sync_runs_in_place(test_app):
     CALLS.clear()
     with test_app.app_context():
         test_app.config["HUBFILE_TASKS_MODE"] = "sync"
-        tasks.run_task(TASK, x=1)
+        try:
+            tasks.run_task(TASK, x=1)
+        finally:
+            test_app.config["HUBFILE_TASKS_MODE"] = ""
     assert CALLS == [(test_app.name, {"x": 1})]
 
 
-def test_thread_runs_with_the_app_context(test_app):
+def test_otherwise_the_framework_runs_it(test_app):
+    """The tests run the framework's tasks in the caller (TASKS_MODE is sync
+    there); a product runs them in its bounded pool or its worker."""
     CALLS.clear()
     with test_app.app_context():
-        test_app.config["HUBFILE_TASKS_MODE"] = "thread"
-        try:
-            thread = tasks.run_task(TASK, x=2)
-        finally:
-            test_app.config["HUBFILE_TASKS_MODE"] = ""
-    thread.join(timeout=5)
+        run = tasks.run_task(TASK, x=2)
+    assert isinstance(run, TaskRun)
     assert CALLS == [(test_app.name, {"x": 2})]
 
 
-def test_a_failing_thread_task_does_not_raise(test_app):
+def test_the_framework_gets_the_timeout_and_one_run_per_file(test_app):
+    with test_app.app_context(), patch("splent_framework.tasks.enqueue") as enqueue:
+        tasks.run_task(TASK, timeout=7, hubfile_id=3)
+    enqueue.assert_called_once_with(
+        TASK, {"hubfile_id": 3}, key="hubfile-3", after_commit=False, timeout=7
+    )
+
+
+def test_a_failing_task_does_not_raise(test_app):
     with test_app.app_context():
-        test_app.config["HUBFILE_TASKS_MODE"] = "thread"
-        try:
-            thread = tasks.run_task("builtins.int", base="nope")
-        finally:
-            test_app.config["HUBFILE_TASKS_MODE"] = ""
-    thread.join(timeout=5)  # logged, not raised
-
-
-def test_rq_enqueues_on_the_framework_queue(test_app):
-    # The framework's queue imports rq, which a product only installs when it
-    # runs a worker; a stand-in module keeps the test independent of it.
-    manager = MagicMock()
-    fake = types.ModuleType("splent_framework.managers.task_queue_manager")
-    fake.TaskQueueManager = manager
-    with test_app.app_context(), patch.dict(sys.modules, {fake.__name__: fake}):
-        test_app.config["HUBFILE_TASKS_MODE"] = "rq"
-        try:
-            tasks.run_task(TASK, timeout=7, x=3)
-        finally:
-            test_app.config["HUBFILE_TASKS_MODE"] = ""
-    manager.return_value.enqueue_task.assert_called_once_with(TASK, timeout=7, x=3)
-
-
-def test_testing_defaults_to_sync(test_app):
-    CALLS.clear()
-    with test_app.app_context():
-        assert test_app.config.get("TESTING")
-        tasks.run_task(TASK, x=4)
-    assert CALLS == [(test_app.name, {"x": 4})]
+        tasks.run_task("builtins.int", base="nope")  # logged, not raised
 
 
 def test_after_commit_waits_for_the_commit(clean_database, test_app, make_user):
@@ -87,6 +69,20 @@ def test_after_commit_waits_for_the_commit(clean_database, test_app, make_user):
     assert len(CALLS) == 1
 
 
+def test_after_commit_on_the_framework_waits_too(clean_database, test_app, make_user):
+    from splent_framework.db import db
+
+    from splent_io.splent_feature_auth.models import User
+
+    CALLS.clear()
+    db.session.add(User(email="y@example.com", password="secret-123456"))
+    db.session.flush()
+    tasks.run_task(TASK, after_commit=True, x=7)
+    assert CALLS == []
+    db.session.commit()
+    assert CALLS == [(test_app.name, {"x": 7})]
+
+
 def test_after_commit_tasks_are_dropped_on_rollback(clean_database, test_app):
     from splent_framework.db import db
 
@@ -95,9 +91,14 @@ def test_after_commit_tasks_are_dropped_on_rollback(clean_database, test_app):
     CALLS.clear()
     # As in practice: asked for inside a transaction (hubfile-created fires
     # during the flush of the new row), which is then rolled back.
-    db.session.add(User(email="x@example.com", password="secret-123456"))
-    db.session.flush()
-    tasks.run_task(TASK, after_commit=True, x=6)
-    db.session.rollback()
-    db.session.commit()
+    for mode in ("sync", ""):
+        test_app.config["HUBFILE_TASKS_MODE"] = mode
+        try:
+            db.session.add(User(email=f"x{mode}@example.com", password="secret-123456"))
+            db.session.flush()
+            tasks.run_task(TASK, after_commit=True, x=6)
+            db.session.rollback()
+            db.session.commit()
+        finally:
+            test_app.config["HUBFILE_TASKS_MODE"] = ""
     assert CALLS == []

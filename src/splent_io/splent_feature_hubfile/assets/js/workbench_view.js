@@ -161,6 +161,14 @@ function fileAtAddress() {
     }) || null;
 }
 
+// The notice of a copy repaired after it was published, or none.
+function showRepaired(text) {
+    const note = document.querySelector('[data-workbench-repaired]');
+    if (!note) return;
+    note.textContent = text || '';
+    note.hidden = !text;
+}
+
 function load(fileId) {
     const seq = ++requestSeq;
     const file = findFile(fileId);
@@ -173,6 +181,7 @@ function load(fileId) {
             // A file opened after this one wins.
             if (seq !== requestSeq) return;
             applyContent(data.content || '', file);
+            showRepaired(data.repaired_notice);
             // Links the features put in the workbench follow the file, and a
             // file without the field they read has none.
             document.querySelectorAll('[data-workbench-href]').forEach(a => {
@@ -186,6 +195,7 @@ function load(fileId) {
             if (seq !== requestSeq) return;
             console.error('workbench: the file could not be loaded', error);
             applyContent(words().failed || '', null);
+            showRepaired(null);
             document.dispatchEvent(new CustomEvent('workbench:content', { detail: { fileId, data: null, error } }));
         });
 }

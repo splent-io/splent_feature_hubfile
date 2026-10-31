@@ -172,6 +172,7 @@
                     <span class="skeleton skeleton-line"></span>
                 </div>
             </div>
+            <p class="alert alert-info small mb-2" role="note" data-workbench-repaired hidden></p>
             {% for v in views %}
             <div class="workbench-view" role="tabpanel" id="workbench-view-{{ v.key }}" aria-labelledby="workbench-tab-{{ v.key }}"
                  data-panel-key="{{ v.key }}" tabindex="0" hidden>{{ v.panel }}</div>

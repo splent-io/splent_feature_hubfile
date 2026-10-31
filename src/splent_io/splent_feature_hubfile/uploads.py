@@ -54,6 +54,10 @@ DIRECTORY_MAX_LENGTH = Hubfile.directory_path.type.length
 PROBLEMS_SHOWN = 10
 
 
+#: How often ingest() tells its caller how far it is, in files.
+PROGRESS_EVERY = 50
+
+
 class UploadError(ValueError):
     """A file the hub does not take, or an upload that is not there, in
     words the person who sent it can read. ``status`` is the HTTP status the
@@ -398,7 +402,9 @@ class UploadSessionService:
             )
         return upload, [file for part in dict.fromkeys(parts) for file in by_part[part]]
 
-    def ingest(self, dataset, upload: UploadSession | None, staged: list) -> list:
+    def ingest(
+        self, dataset, upload: UploadSession | None, staged: list, progress=None
+    ) -> list:
         """Give ``dataset`` the ``staged`` files, in the caller's transaction,
         and take the upload away with it.
 
@@ -406,13 +412,18 @@ class UploadSessionService:
         have changed since it was staged). Two files at the same place in the
         dataset are one when their content is, and the second is renamed with
         a piece of its checksum when it is not. Answers the new Hubfiles.
+        ``progress(done, total)``, when given, hears how many files are in,
+        every PROGRESS_EVERY files and at the end.
         """
         from splent_io.splent_feature_hubfile.services import HubfileService
 
         files = HubfileService()
         taken = {}
         hubfiles = []
-        for file in staged:
+        total = len(staged)
+        for done, file in enumerate(staged):
+            if progress is not None and done % PROGRESS_EVERY == 0:
+                progress(done, total)
             kind = artifacts.get_type(file.artifact_type)
             if kind is None or not kind.takes(file.name):
                 raise UploadError(f"{file.name} is not a file this hub takes any more.")
@@ -423,6 +434,8 @@ class UploadSessionService:
                 name = _renamed(file.name, file.checksum)
             taken[(file.directory_path, name)] = file.checksum
             hubfiles.append(files.store_staged(dataset.id, file, name=name))
+        if progress is not None and total:
+            progress(total, total)
         if upload is not None:
             self.discard(upload)
         return hubfiles

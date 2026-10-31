@@ -192,3 +192,30 @@ def test_a_file_is_read_from_a_path_with_its_extension(tmp_path):
             == os.stat(service.backend.path("datasets/3/src/7")).st_ino
         )
     assert not os.path.exists(path)
+
+
+# ── A readable copy beside what was published ────────────────────────────────
+
+
+def test_a_repaired_copy_is_what_is_read_and_the_published_file_stays(tmp_path):
+    service = StorageService(LocalStorageBackend(str(tmp_path)))
+    hubfile = _hubfile(id=7, dataset_id=3, name="model.uvl", storage_key=None)
+    hubfile.storage_key = service.source_key(3, 7)
+    published = tmp_path / "published.uvl"
+    published.write_text("features\n    Root/With.Dots\n")
+    service.backend.put(hubfile.storage_key, str(published))
+
+    assert not service.has_readable(hubfile)
+    assert service.read_readable_text(hubfile) == ("features\n    Root/With.Dots\n", False)
+
+    repaired = tmp_path / "repaired.uvl"
+    repaired.write_text('features\n    "Root/With.Dots"\n')
+    service.put_readable(hubfile, str(repaired))
+
+    assert service.has_readable(hubfile)
+    assert service.read_readable_text(hubfile) == ('features\n    "Root/With.Dots"\n', True)
+    with service.readable_file(hubfile) as path:
+        assert path.endswith(".uvl")
+        assert open(path).read().startswith('features\n    "Root')
+    # What was published is still the file's content.
+    assert service.read_text(hubfile) == "features\n    Root/With.Dots\n"

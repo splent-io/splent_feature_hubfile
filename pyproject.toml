@@ -108,7 +108,7 @@ HUBFILE_MAX_ZIP_RATIO = 200
 HUBFILE_GITHUB_IMPORT = true
 
 [tool.splent.config_schema]
-HUBFILE_TASKS_MODE = { type = "enum", choices = ["", "thread", "rq", "sync"], bind = "deploy", help = "How the processing of the domain features runs. Empty is thread." }
+HUBFILE_TASKS_MODE = { type = "enum", choices = ["", "thread", "rq", "sync"], bind = "deploy", help = "sync processes the files right away, in the caller. Any other value leaves it to TASKS_MODE." }
 HUBFILE_STORAGE_ROOT = { type = "str", bind = "deploy", help = "Where the files are kept. Empty is the hubfile folder of PROTECTED_UPLOADS_DIR." }
 HUBFILE_STORAGE_BACKEND = { type = "enum", choices = ["local"], bind = "deploy", help = "The store that holds the files." }
 HUBFILE_UPLOAD_EXPIRY_HOURS = { type = "int", min = 1, bind = "deploy", help = "Hours an upload under way, and any other temporary, lasts before it is swept." }

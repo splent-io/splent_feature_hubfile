@@ -1,7 +1,8 @@
+import json
 import posixpath
 import uuid as uuid_module
+from urllib.parse import urlencode
 
-import requests
 from flask import (
     abort,
     current_app,
@@ -13,8 +14,10 @@ from flask import (
     request,
     url_for,
 )
+from flask_babel import gettext as _
 from flask_login import current_user
 from splent_framework.db import db
+from splent_framework.fetch import FetchError, fetch
 from splent_framework.hooks.template_hooks import get_template_hooks
 from splent_framework.services.service_locator import service_proxy
 
@@ -178,6 +181,37 @@ def imports_from_github(config=None) -> bool:
     return bool(config.get("HUBFILE_GITHUB_IMPORT", True))
 
 
+#: Where an import from GitHub may read: the raw files and the API.
+GITHUB_HOSTS = ("raw.githubusercontent.com", "api.github.com")
+#: The most a folder listing of the API may weigh.
+GITHUB_LISTING_MAX_BYTES = 2 * 1024 * 1024
+#: The most a file may weigh when its type sets no limit.
+GITHUB_FILE_MAX_BYTES = 50 * 1024 * 1024
+
+
+def _from_github(url: str, max_bytes: int, not_found: str):
+    """(the body at ``url``, None), or (None, the answer saying why not).
+
+    Through the framework's safe fetch: GitHub's hosts only, never more than
+    ``max_bytes``, and the reason in words a person reads, never the text of
+    an exception."""
+    try:
+        body = fetch(
+            url,
+            allowed_hosts=GITHUB_HOSTS,
+            max_bytes=max_bytes,
+            timeout=20,
+            user_agent="splent_feature_hubfile GitHub import",
+            max_redirects=2,
+        )
+    except FetchError as error:
+        current_app.logger.warning("GitHub import of %s refused: %s", url, error)
+        if error.status == 404:
+            return None, (jsonify({"message": not_found}), 404)
+        return None, (jsonify({"message": str(error)}), 400)
+    return body, None
+
+
 @login_required
 def upload_from_github():
     """Download a file from GitHub and stage it in the upload ``upload_id``"""
@@ -231,38 +265,21 @@ def upload_from_github():
         raw_url = f"https://raw.githubusercontent.com/{github_url}/{branch}/{file_path}"
         current_app.logger.info(f"Downloading from: {raw_url}")
 
-        # Descargar archivo
-        try:
-            response = requests.get(raw_url, timeout=10)
-            response.raise_for_status()
-        except requests.exceptions.Timeout:
-            current_app.logger.warning("GitHub download timeout")
-            return jsonify(
-                {
-                    "message": "GitHub download timeout. File is too large or connection is slow"
-                }
-            ), 408
-        except requests.exceptions.HTTPError as e:
-            current_app.logger.warning(f"GitHub HTTP error: {e.response.status_code}")
-            if e.response.status_code == 404:
-                return jsonify(
-                    {
-                        "message": "File not found on GitHub. Check repository, branch, and path"
-                    }
-                ), 404
-            return jsonify({"message": f"GitHub error: {e.response.status_code}"}), 400
-        except requests.exceptions.RequestException as e:
-            current_app.logger.exception(f"Error downloading from GitHub: {e}")
-            return jsonify({"message": f"Error downloading from GitHub: {str(e)}"}), 500
+        kind = artifacts.type_for(filename)
+        content, refused = _from_github(
+            raw_url,
+            kind.max_bytes() or GITHUB_FILE_MAX_BYTES,
+            "File not found on GitHub. Check repository, branch, and path",
+        )
+        if refused:
+            return refused
 
         # Staged as a dropped file is: checked as its type asks, within the
         # size its type takes.
         part = data.get("uuid") or uuid_module.uuid4().hex
         try:
             upload = upload_service.open(current_user, data.get("upload_id"))
-            staged = upload_service.stage_bytes(
-                upload, part, filename, response.content
-            )
+            staged = upload_service.stage_bytes(upload, part, filename, bytes(content))
             db.session.commit()
         except UploadError as error:
             return _refused(error)
@@ -272,10 +289,10 @@ def upload_from_github():
             upload, part, staged, f"{filename} uploaded successfully from GitHub"
         )
 
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        current_app.logger.exception(f"Unexpected error in upload_from_github: {e}")
-        return jsonify({"message": f"Unexpected error: {str(e)}"}), 500
+        current_app.logger.exception("Unexpected error in upload_from_github")
+        return jsonify({"message": "The file could not be imported from GitHub."}), 500
 
 
 @login_required
@@ -325,25 +342,19 @@ def list_github_files():
 
         current_app.logger.info(f"Fetching from API: {api_url}")
 
+        body, refused = _from_github(
+            f"{api_url}?{urlencode({'ref': branch})}",
+            GITHUB_LISTING_MAX_BYTES,
+            "Folder not found on GitHub",
+        )
+        if refused:
+            return refused
         try:
-            response = requests.get(api_url, params={"ref": branch}, timeout=10)
-            response.raise_for_status()
-        except requests.exceptions.Timeout:
-            return jsonify({"message": "GitHub API timeout"}), 408
-        except requests.exceptions.HTTPError as e:
-            if e.response.status_code == 404:
-                return jsonify({"message": "Folder not found on GitHub"}), 404
+            contents = json.loads(body)
+        except ValueError:
             return jsonify(
-                {"message": f"GitHub API error: {e.response.status_code}"}
+                {"message": "GitHub did not answer with a folder listing"}
             ), 400
-        except requests.exceptions.RequestException as e:
-            current_app.logger.exception(f"Error fetching from GitHub API: {e}")
-            return jsonify(
-                {"message": f"Error connecting to GitHub API: {str(e)}"}
-            ), 500
-
-        # Procesar respuesta
-        contents = response.json()
 
         # Si no es una lista, significa que es un archivo único
         if not isinstance(contents, list):
@@ -363,9 +374,9 @@ def list_github_files():
 
         return jsonify({"files": taken_files}), 200
 
-    except Exception as e:
-        current_app.logger.exception(f"Unexpected error in list_github_files: {e}")
-        return jsonify({"message": f"Unexpected error: {str(e)}"}), 500
+    except Exception:
+        current_app.logger.exception("Unexpected error in list_github_files")
+        return jsonify({"message": "The folder could not be read from GitHub."}), 500
 
 
 GITHUB_ROUTES = (
@@ -585,10 +596,12 @@ def workbench_content(file_id):
     selected_file = hubfile_service.get_or_404(file_id)
     _abort_unless_readable(selected_file)
 
+    repaired = False
     try:
-        content = StorageService().read_text(selected_file)
-    except Exception as e:
-        content = f"[Error reading file: {e}]"
+        content, repaired = StorageService().read_readable_text(selected_file)
+    except Exception:
+        current_app.logger.exception("The text of file %s could not be read", file_id)
+        content = _("The file could not be read.")
 
     user_cookie = hubfile_view_record_service.create_cookie(hubfile=selected_file)
     payload = {
@@ -602,6 +615,14 @@ def workbench_content(file_id):
             "hubfile.raw_file", file_id=selected_file.id, filename=selected_file.name
         ),
         "view_url": selected_file.get_url(),
+        # A model repaired after it was published shows its repaired copy,
+        # saying so; the download is still the file as published.
+        "repaired_notice": _(
+            "This copy was repaired after it was published so that today's tools "
+            "can read it. Download gives the file as published."
+        )
+        if repaired
+        else None,
     }
     # The domain features add what they know about the file (uvl the IDE
     # link, factlabel its label) without the hub importing them.

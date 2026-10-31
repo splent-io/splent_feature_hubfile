@@ -1,8 +1,9 @@
 """
 hubfile feature configuration.
 
-HUBFILE_TASKS_MODE: how the file processing of the domain features runs
-(see tasks.py): "thread" (default when empty), "rq" or "sync".
+HUBFILE_TASKS_MODE: "sync" processes the files of the domain features right
+away, in the caller; any other value leaves it to the framework's TASKS_MODE
+(see tasks.py).
 
 HUBFILE_STORAGE_ROOT and HUBFILE_STORAGE_BACKEND: where the files are kept
 (storage.py). HUBFILE_UPLOAD_EXPIRY_HOURS: how long an upload under way and
