@@ -225,6 +225,12 @@ def derived_formats(type_name: str | None = None) -> list[DerivedFormat]:
     return [d for d in _derived.values() if type_name in (None, d.source_type)]
 
 
+def original_folders(config=None) -> list[str]:
+    """The folders of an archive that hold files as they were uploaded (uvl,
+    files), none of what is derived from them."""
+    return list(dict.fromkeys(kind.folder for kind in artifact_types(config)))
+
+
 def archive_formats(config=None) -> list[str]:
     """The folders of an archive of a dataset: those of the types the hub
     takes, the generic one last, then what is derived from them, in the

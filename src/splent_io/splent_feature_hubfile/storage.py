@@ -807,6 +807,14 @@ class StorageService:
                 os.remove(part)
 
     @staticmethod
+    def original_formats() -> list[str]:
+        """The folders of an archive that hold the files as uploaded, none of
+        the derived formats (a ZIP of originals: dataset's dump)."""
+        from splent_io.splent_feature_hubfile import artifacts
+
+        return artifacts.original_folders()
+
+    @staticmethod
     def archive_formats() -> list[str]:
         """The folders an archive of a dataset can hold: those of the file
         types, then the derived formats, in the order they were registered
