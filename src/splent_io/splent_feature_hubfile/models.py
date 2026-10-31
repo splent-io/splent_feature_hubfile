@@ -204,6 +204,9 @@ class HubfileAlias(db.Model):
 
 
 class HubfileViewRecord(db.Model):
+    # Kept by the feature itself: not in the admin panel's generic screens.
+    __admin_internal__ = True
+
     __tablename__ = "hubfile_view_record"
 
     id = db.Column(db.Integer, primary_key=True)
@@ -217,6 +220,9 @@ class HubfileViewRecord(db.Model):
 
 
 class HubfileDownloadRecord(db.Model):
+    # Kept by the feature itself: not in the admin panel's generic screens.
+    __admin_internal__ = True
+
     __tablename__ = "hubfile_download_record"
 
     id = db.Column(db.Integer, primary_key=True)
@@ -240,6 +246,9 @@ class UploadSession(db.Model):
     It lasts HUBFILE_UPLOAD_EXPIRY_HOURS after its last file came, and is
     swept after that (uploads.py).
     """
+
+    # Kept by the feature itself: not in the admin panel's generic screens.
+    __admin_internal__ = True
 
     __tablename__ = "upload_session"
 
@@ -276,6 +285,9 @@ class StagedFile(db.Model):
     ``part`` is the file the zone sent it in: one for a file on its own, the
     same one for every file of a ZIP. The form names the parts it keeps.
     """
+
+    # Kept by the feature itself: not in the admin panel's generic screens.
+    __admin_internal__ = True
 
     __tablename__ = "staged_file"
 
