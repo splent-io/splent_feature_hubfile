@@ -1,0 +1,45 @@
+# Spanish translations for PROJECT.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the PROJECT project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: PROJECT VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-10-31 11:22+0000\n"
+"PO-Revision-Date: 2026-10-31 11:22+0000\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: es\n"
+"Language-Team: es <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: src/splent_io/splent_feature_hubfile/search_sources.py:115
+#: src/splent_io/splent_feature_hubfile/search_sources.py:132
+msgid "Files"
+msgstr "Ficheros"
+
+#: src/splent_io/splent_feature_hubfile/search_sources.py:128
+msgid "Kind of file"
+msgstr "Tipo de fichero"
+
+#: src/splent_io/splent_feature_hubfile/templates/hubfile/_search_card.html:22
+msgid "Belongs to"
+msgstr "Pertenece a"
+
+#: src/splent_io/splent_feature_hubfile/templates/hubfile/_search_card.html:31
+msgid "Size"
+msgstr "Tamaño"
+
+#: src/splent_io/splent_feature_hubfile/templates/hubfile/_search_card.html:40
+msgid "View"
+msgstr "Ver"
+
+#: src/splent_io/splent_feature_hubfile/templates/hubfile/_search_card.html:46
+msgid "Download"
+msgstr "Descargar"
+
