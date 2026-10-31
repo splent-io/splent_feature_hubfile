@@ -1,24 +1,21 @@
-"""The workbench's menus open by their buttons under AdminKit's styles.
+"""The workbench's menu opens by its button under a shell that animates menus.
 
-AdminKit slides every open .dropdown-menu in with a transform animation that
+AdminKit slid every open .dropdown-menu in with a transform animation that
 fills forwards, which beats the inline transform Popper places a menu with.
-The workbench's menus (the file picker and the export menu) swap it for one
-that moves nothing, or they open over their own buttons. Their styles are
-written in templates/hooks/workbench_scripts.html.
+The workbench's Download menu swaps it for one that moves nothing, or it
+opens over its own button. Its styles are in assets/css/workbench.css.
 """
 
 import re
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[2]
-TEMPLATE = PACKAGE / "templates" / "hooks" / "workbench_scripts.html"
+STYLESHEET = PACKAGE / "assets" / "css" / "workbench.css"
 
 
 def _style():
-    text = TEMPLATE.read_text(encoding="utf-8")
-    match = re.search(r"<style\b[^>]*>(.*?)</style>", text, flags=re.S)
-    assert match, "the workbench writes no styles"
-    return re.sub(r"/\*.*?\*/", "", match.group(1), flags=re.S)
+    text = STYLESHEET.read_text(encoding="utf-8")
+    return re.sub(r"/\*.*?\*/", "", text, flags=re.S)
 
 
 def test_the_menus_popper_places_move_nothing_as_they_open():
@@ -28,7 +25,7 @@ def test_the_menus_popper_places_move_nothing_as_they_open():
         re.sub(r"@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", "", style),
     )
 
-    for menu in (".file-picker-menu", "#workbench-export-menu"):
+    for menu in ("#workbench-export-menu",):
         placed = [
             body
             for selector, body in rules

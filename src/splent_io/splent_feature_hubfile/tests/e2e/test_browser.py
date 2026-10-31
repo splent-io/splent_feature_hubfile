@@ -10,6 +10,7 @@ import zipfile
 
 import pytest
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.remote.file_detector import LocalFileDetector
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
@@ -31,27 +32,70 @@ def _editor_text(driver):
     )
 
 
+def _open_name(driver):
+    return driver.find_element(By.ID, "workbench-file-name").text
+
+
+def _current_in_tree(driver):
+    return driver.find_element(
+        By.CSS_SELECTOR, "#file-tree [aria-current='page'] .workbench-tree-name"
+    ).text
+
+
 def test_the_workbench_loads_and_moves_between_models(browser):
     host = get_host_for_selenium_testing()
     browser.get(f"{host}/doi/10.1234/dataset1/")
     wait = WebDriverWait(browser, 20)
 
     wait.until(lambda d: _editor_text(d).startswith("features"))
-    assert browser.find_element(By.ID, "file-picker-current").text == "file1.uvl"
+    assert _open_name(browser) == "file1.uvl"
+    assert _current_in_tree(browser) == "file1.uvl"
 
-    _click(browser, browser.find_element(By.ID, "workbench-next"))
-    wait.until(
-        lambda d: d.find_element(By.ID, "file-picker-current").text == "file2.uvl"
-    )
+    # A click opens the file and keeps the address of its page.
+    links = browser.find_elements(By.CSS_SELECTOR, "#file-tree .workbench-tree-link")
+    _click(browser, links[1])
+    wait.until(lambda d: _open_name(d) == "file2.uvl")
+    assert _current_in_tree(browser) == "file2.uvl"
     assert browser.current_url.endswith("/doi/10.1234/dataset1/files/file2.uvl")
 
-    _click(
-        browser,
-        browser.find_elements(By.CSS_SELECTOR, "#file-tree .tree-file .tree-row")[2],
-    )
-    wait.until(
-        lambda d: d.find_element(By.ID, "file-picker-current").text == "file3.uvl"
-    )
+    # The arrow keys move through the tree and open the file they rest on.
+    links[1].send_keys(Keys.ARROW_DOWN)
+    wait.until(lambda d: _open_name(d) == "file3.uvl")
+
+    # Back goes to the file before the click.
+    browser.back()
+    wait.until(lambda d: _open_name(d) == "file1.uvl")
+
+    # The filter narrows the tree, and Enter opens its first match.
+    search = browser.find_element(By.ID, "workbench-filter")
+    search.send_keys("file2")
+    shown = [
+        a.text
+        for a in browser.find_elements(
+            By.CSS_SELECTOR, "#file-tree .workbench-tree-link"
+        )
+        if a.is_displayed()
+    ]
+    assert len(shown) == 1 and "file2.uvl" in shown[0]
+    search.send_keys(Keys.ENTER)
+    wait.until(lambda d: _open_name(d) == "file2.uvl")
+
+
+def test_the_fact_label_is_a_tab_beside_the_code(browser):
+    host = get_host_for_selenium_testing()
+    browser.get(f"{host}/doi/10.1234/dataset1/")
+    wait = WebDriverWait(browser, 20)
+    tabs = browser.find_elements(By.CSS_SELECTOR, "[data-workbench-tabs] [role='tab']")
+    if len(tabs) < 2:
+        pytest.skip("no view besides the code in this product")
+
+    _click(browser, tabs[1])
+    view = browser.find_element(By.ID, tabs[1].get_attribute("aria-controls"))
+    wait.until(lambda d: view.is_displayed())
+    assert tabs[1].get_attribute("aria-selected") == "true"
+    assert not browser.find_element(By.ID, "workbench-view-code").is_displayed()
+    tabs[1].send_keys(Keys.ARROW_LEFT)
+    wait.until(lambda d: tabs[0].get_attribute("aria-selected") == "true")
 
 
 # Where an open menu sits against its toggle: right under it, or right over
@@ -73,7 +117,7 @@ def test_the_workbench_menus_open_under_their_buttons(browser):
     browser.get(f"{host}/doi/10.1234/dataset1/")
     wait = WebDriverWait(browser, 20)
 
-    for menu_selector in (".file-picker-menu", "#workbench-export-menu"):
+    for menu_selector in ("#workbench-export-menu",):
         menu = browser.find_element(By.CSS_SELECTOR, menu_selector)
         toggle = menu.find_element(By.XPATH, "../*[@data-bs-toggle='dropdown']")
         _click(browser, toggle)
@@ -227,10 +271,16 @@ def test_a_zip_keeps_its_folders_in_the_dataset(browser, tmp_path):
         wait.until(lambda d: _editor_text(d).startswith("features"))
         tree = browser.find_element(By.ID, "file-tree").text
         assert "pizzas" in tree and "margherita.uvl" in tree and "calzone.uvl" in tree
-        first = browser.find_element(By.ID, "file-picker-current").text
-        _click(browser, browser.find_element(By.ID, "workbench-next"))
-        wait.until(lambda d: d.find_element(By.ID, "file-picker-current").text != first)
-        assert browser.find_element(By.ID, "workbench-counter").text == "2 / 2"
+        first = _open_name(browser)
+        other = [
+            a
+            for a in browser.find_elements(
+                By.CSS_SELECTOR, "#file-tree .workbench-tree-link"
+            )
+            if first not in a.text
+        ][0]
+        _click(browser, other)
+        wait.until(lambda d: _open_name(d) != first)
     finally:
         browser.get(f"{host}/datasets/list")
         rows = [

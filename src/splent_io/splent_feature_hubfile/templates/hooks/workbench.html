@@ -1,145 +1,192 @@
-{# The file workbench of the dataset page: file picker, the panel that shows
-   the open file, exports. Rendered by splent_feature_hubfile into
-   dataset.view.workbench. How a kind of file is shown, and what can be done
-   with it, comes from the features that know it (hooks.py).
+{# The file workbench of the dataset page (dataset.view.workbench), drawn as
+   a repository shows its files: the files always in view on the left, as a
+   tree of the folders they came in with a filter to go to one, and the
+   open file on the right, its header (its format, its name, its size and
+   what can be done with it) over its views as tabs, its code first.
 
-   What it calls the files, and the key of its panel, come from the type the
-   hub takes (panel, hooks.workbench_panel): "file" and "files", uvl's
-   "model" and "models" in uvlhub.
+   On a narrow workbench the tree gives way to a list to pick a file from,
+   above the open file (assets/css/workbench.css, a container query).
 
-   The icons are feather's, as <i data-feather> the shell's feather.replace()
-   draws once the page is parsed; what the workbench's script builds later
-   draws its own (workbench_scripts.html). #}
-{% set side_panel %}{% for hook in get_template_hooks("hubfile.workbench.side_panel") %}{{ hook(selected_file) | safe }}{% endfor %}{% endset %}
-{% set view = file_view(selected_file) if selected_file else {"logo": none, "label": "File"} %}
-<div class="col-lg-9 col-md-12 workbench-panels">
+   Each file of the tree is a link to its own page, so the workbench works
+   as plain pages too; its script (assets/js/workbench.js) opens a file in
+   place, keeps the address of its page in the history, and moves through
+   the tree with the arrow keys.
 
-{# Toolbar strip #}
-<div class="card mb-3 workbench-toolbar" data-toolbar>
-    <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center gap-2">
+   What it calls the files, and the key of the code view, come from the
+   type the hub takes (panel, hooks.workbench_panel): "file" and "files",
+   uvl's "model" and "models" in uvlhub. How a file is shown, what can be
+   done with it and its other views come from the features that know it
+   (hooks.py). #}
+{% set view = file_view(selected_file) if selected_file else {"logo": none, "label": _("File")} %}
+{% set legacy_panels %}{% for hook in get_template_hooks("hubfile.workbench.side_panel") %}{{ hook(selected_file) | safe }}{% endfor %}{% endset %}
 
-        <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-prev"
-                data-bs-toggle="tooltip" title="Previous {{ panel.noun }}" aria-label="Previous {{ panel.noun }}">
-            {{ icon('chevron-left', size=24) }}
+{#- The tree, folder by folder: a folder is a button that folds it, a file a
+    link to its page, the open one marked as the current page. -#}
+{% macro tree_node(node) -%}
+<ul class="workbench-tree-list">
+    {% for folder in node.folders %}
+    <li class="workbench-tree-folder">
+        <button type="button" class="workbench-tree-item workbench-tree-toggle" aria-expanded="true"
+                data-tree-folder="{{ folder.path }}">
+            {{ icon('chevron-down', size=14, class_='workbench-tree-caret') }}
+            {{ icon('folder', size=15, class_='workbench-tree-icon') }}
+            <span class="workbench-tree-name">{{ folder.name }}</span>
         </button>
+        {{ tree_node(folder) }}
+    </li>
+    {% endfor %}
+    {% for f in node.files %}
+    {% set current = selected_file and f.id == selected_file.id %}
+    <li class="workbench-tree-file">
+        <a class="workbench-tree-item workbench-tree-link" href="{{ files_path ~ (f.name | urlencode) if files_path else url_for('hubfile.view_unsynchronized_file', dataset_id=dataset.id, file_id=f.id) }}"
+           data-file-id="{{ f.id }}" data-file-path="{{ f.relative_path | lower }}"
+           title="{{ f.relative_path }}"{% if current %} aria-current="page"{% endif %}>
+            {{ icon('file-text', size=15, class_='workbench-tree-icon') }}
+            <span class="workbench-tree-name">{{ f.name }}</span>
+            <span class="workbench-tree-size">{{ f.get_formatted_size() }}</span>
+        </a>
+    </li>
+    {% endfor %}
+</ul>
+{%- endmacro %}
 
-        <div class="dropdown flex-grow-1 flex-md-grow-0 file-picker">
-            <button class="btn btn-sm btn-light dropdown-toggle d-flex align-items-stretch file-picker-btn p-0 overflow-hidden"
-                    type="button"
-                    data-bs-toggle="dropdown"
-                    data-bs-auto-close="outside"
-                    aria-expanded="false"
-                    id="file-picker-toggle"
-                    title="Browse {{ panel.nouns }} in this dataset">
-                <span class="file-picker-tag px-2 d-inline-flex align-items-center fw-bold text-white text-uppercase">
-                    {{ icon('search', size=24, class_='me-1') }}
-                    {{ panel.noun | capitalize }}
-                </span>
-                <span class="file-picker-name flex-grow-1 d-inline-flex align-items-center px-3 font-monospace text-truncate">
-                    <span id="file-picker-current">{% if selected_file %}{{ selected_file.name }}{% else %}Select a {{ panel.noun }}…{% endif %}</span>
-                </span>
-            </button>
-            <div class="dropdown-menu p-3 shadow file-picker-menu">
-                <div class="position-relative mb-2">
-                    {{ icon('search', size=24, class_='file-picker-search-icon text-muted') }}
-                    <input type="text"
-                           class="form-control form-control-sm file-picker-search"
-                           id="file-picker-search"
-                           placeholder="Search {{ panel.nouns }}…"
-                           aria-label="Search {{ panel.nouns }}"
-                           autocomplete="off" />
-                </div>
-                <div id="file-picker-list" class="file-picker-list"></div>
+{#- Its styles before its markup, so the workbench is never drawn without them. -#}
+<link rel="stylesheet" href="{{ url_for('hubfile.assets', subfolder='dist', filename='workbench.css') }}">
+
+<section class="card workbench" data-workbench aria-labelledby="workbench-files-title">
+    <div class="workbench-grid">
+
+        {# ---------- The files ---------- #}
+        <nav class="workbench-files" aria-labelledby="workbench-files-title">
+            <div class="workbench-files-head">
+                <h2 class="workbench-files-title" id="workbench-files-title">{{ panel.nouns | capitalize }}</h2>
+                <span class="workbench-count" aria-label="{{ _('%(n)s %(nouns)s', n=hubfiles|length, nouns=panel.nouns if hubfiles|length != 1 else panel.noun) }}">{{ hubfiles|length }}</span>
             </div>
-        </div>
 
-        <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-next"
-                data-bs-toggle="tooltip" title="Next {{ panel.noun }}" aria-label="Next {{ panel.noun }}">
-            {{ icon('chevron-right', size=24) }}
-        </button>
+            {# A narrow screen picks the file from a list. #}
+            <div class="workbench-picker">
+                <label class="form-label visually-hidden" for="workbench-file-select">{{ _('Open a %(noun)s', noun=panel.noun) }}</label>
+                <select id="workbench-file-select" class="form-select form-select-sm" data-workbench-select>
+                    {% for group in file_groups %}
+                    {% if group.path %}<optgroup label="{{ group.path }}">{% endif %}
+                    {% for f in group.files %}
+                    <option value="{{ f.id }}"{% if selected_file and f.id == selected_file.id %} selected{% endif %}>{{ f.name }}</option>
+                    {% endfor %}
+                    {% if group.path %}</optgroup>{% endif %}
+                    {% endfor %}
+                </select>
+            </div>
 
-        <span class="text-muted small ms-1" id="workbench-counter">
-            {% if selected_file %}— / {{ hubfiles|length }}{% else %}— / {{ hubfiles|length }}{% endif %}
-        </span>
-
-    </div>
-</div>
-
-{# Side-by-side panels: the file's (primary, wider) left, a side panel
-   (factlabel's) right. Collapses to a stack below the lg breakpoint. #}
-<div class="row g-3 workbench-panels-grid align-items-start">
-    {# The panel is keyed by the type the hub takes: workbench-uvl-row and
-       "uvl" in uvlhub, the names its workbench gave them, which factlabel's
-       tests go by. #}
-    <div class="{{ 'col-lg-7' if side_panel | trim else 'col-lg-12' }} col-12 workbench-{{ panel.key }}-row" data-panel-col="{{ panel.key }}">
-        <div class="card panel-section workbench-file-panel" data-panel-key="{{ panel.key }}">
-            <div class="card-header py-2 px-3 panel-header">
-                <div class="d-flex align-items-center gap-2 panel-header-start">
-                    <button type="button"
-                            class="btn btn-sm btn-light hubfile-icon-btn panel-toggle"
-                            data-panel-target="{{ panel.key }}"
-                            data-bs-toggle="tooltip"
-                            title="Collapse / expand"
-                            aria-label="Collapse / expand">
-                        {{ icon('chevron-down', size=24, class_='panel-toggle-icon') }}
-                    </button>
-                    {# The format of the open file: the logo the feature that
-                       knows it gives (uvl's UVL logo), else its name. #}
-                    <img id="workbench-file-logo"{% if view.logo %} src="{{ view.logo }}"{% endif %}
-                         alt="{{ view.label }}" class="panel-header-logo{% if not view.logo %} d-none{% endif %}" height="30" />
-                    <span id="workbench-file-label" class="panel-header-title text-nowrap{% if view.logo %} d-none{% endif %}">{{ view.label }}</span>
-                    <span class="text-muted small text-nowrap" id="workbench-file-size">
-                        {% if selected_file %}{{ selected_file.get_formatted_size() }}{% endif %}
-                    </span>
+            {# A wider one keeps them in view, with a filter to go to one. #}
+            <div class="workbench-browse">
+                <div class="workbench-filter">
+                    {{ icon('search', size=14, class_='workbench-filter-icon') }}
+                    <input type="search" id="workbench-filter" class="form-control form-control-sm"
+                           placeholder="{{ _('Go to %(noun)s', noun=panel.noun) }}"
+                           aria-label="{{ _('Go to %(noun)s', noun=panel.noun) }}"
+                           aria-controls="file-tree" autocomplete="off" spellcheck="false" data-workbench-filter>
                 </div>
-                <div class="d-flex align-items-center gap-2 panel-header-actions flex-wrap">
-                    <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-copy"
-                            data-bs-toggle="tooltip" title="Copy to clipboard" aria-label="Copy to clipboard">
-                        {{ icon('copy', size=24) }}
-                    </button>
+                <div id="file-tree" class="workbench-tree" data-workbench-tree>
+                    {{ tree_node(tree) }}
+                </div>
+                <p class="workbench-tree-empty" role="status" data-workbench-empty hidden>{{ _('No %(nouns)s match.', nouns=panel.nouns) }}</p>
+            </div>
+        </nav>
+
+        {# ---------- The open file ---------- #}
+        <div class="workbench-viewer">
+
+            <div class="workbench-file-header">
+                <div class="workbench-file-title">
+                    {# Its format: the logo the feature that knows it gives (uvl's
+                       UVL logo), else its name. #}
+                    <img id="workbench-file-logo"{% if view.logo %} src="{{ view.logo }}"{% endif %}
+                         alt="{{ view.label }}" class="workbench-kind-logo{% if not view.logo %} d-none{% endif %}" height="22">
+                    <span id="workbench-file-label" class="workbench-kind{% if view.logo %} d-none{% endif %}">{{ view.label }}</span>
+                    <h3 class="workbench-file-name" id="workbench-file-name">{% if selected_file %}{{ selected_file.name }}{% endif %}</h3>
+                    <span class="workbench-file-size" id="workbench-file-size">{% if selected_file %}{{ selected_file.get_formatted_size() }}{% endif %}</span>
+                </div>
+                <div class="workbench-file-actions">
+                    {# More actions on the file (uvl: "Export to LaTeX", "Open with
+                       Flamapy IDE"). A link marked data-workbench-href="<field>" is
+                       pointed at that field of the file's workbench content each
+                       time a file is opened, and hides when it has none. #}
+                    {% for hook in get_template_hooks("hubfile.workbench.actions") %}{{ hook(selected_file) | safe }}{% endfor %}
+                    {% for hook in get_template_hooks("hubfile.workbench.uvl_actions") %}{{ hook(selected_file) | safe }}{% endfor %}
                     <div class="dropdown">
-                        <button class="btn btn-sm btn-light hubfile-icon-btn dropdown-toggle" type="button"
-                                data-bs-toggle="dropdown" aria-expanded="false" title="Export {{ panel.noun }}" aria-label="Export {{ panel.noun }}">
-                            {{ icon('download', size=24) }}
+                        <button class="btn btn-sm btn-light dropdown-toggle d-inline-flex align-items-center gap-1" type="button"
+                                id="workbench-export-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                            {{ icon('download', size=16) }}{{ _('Download') }}
                         </button>
-                        <ul class="dropdown-menu dropdown-menu-end" id="workbench-export-menu">
+                        <ul class="dropdown-menu dropdown-menu-end" id="workbench-export-menu" aria-labelledby="workbench-export-toggle">
                             {# The file itself, named by its format. #}
-                            <li><a class="dropdown-item" href="#" data-export="file" id="workbench-export-file">{{ view.label }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('hubfile.download_file', file_id=selected_file.id) if selected_file else '#' }}" data-export="file" id="workbench-export-file">{{ view.label }}</a></li>
                             {# What is derived from it (uvl: Glencoe, DIMACS, SPLOT). #}
                             {% for hook in get_template_hooks("hubfile.workbench.export_items") %}{{ hook(selected_file) | safe }}{% endfor %}
                         </ul>
                     </div>
+                </div>
+            </div>
 
-                    {# More actions on the file (uvl: "Export to LaTeX", "Open with
-                       Flamapy IDE"). A link marked data-workbench-href="<field>" is
-                       pointed at that field of the file's workbench content each
-                       time a file is selected, and hides when it has none. #}
-                    {% for hook in get_template_hooks("hubfile.workbench.actions") %}{{ hook(selected_file) | safe }}{% endfor %}
-                    {% for hook in get_template_hooks("hubfile.workbench.uvl_actions") %}{{ hook(selected_file) | safe }}{% endfor %}
+            {# Its views: the code, and the ones the features add (factlabel's
+               FM Fact Label), each with the buttons it has while it is open. #}
+            <div class="workbench-viewbar">
+                {% if views %}
+                <div class="workbench-tabs" role="tablist" aria-label="{{ _('Views of the %(noun)s', noun=panel.noun) }}" data-workbench-tabs>
+                    <button type="button" class="workbench-tab" role="tab" id="workbench-tab-code"
+                            aria-selected="true" aria-controls="workbench-view-code" data-workbench-view="code">{{ _('Code') }}</button>
+                    {% for v in views %}
+                    <button type="button" class="workbench-tab" role="tab" id="workbench-tab-{{ v.key }}"
+                            aria-selected="false" aria-controls="workbench-view-{{ v.key }}" tabindex="-1"
+                            data-workbench-view="{{ v.key }}">{{ v.label }}</button>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <span class="workbench-tabs workbench-tab-single">{{ _('Code') }}</span>
+                {% endif %}
+                <div class="workbench-view-actions" data-workbench-view-actions="code">
+                    <button type="button" class="btn btn-sm btn-light hubfile-icon-btn" id="workbench-copy"
+                            data-bs-toggle="tooltip" title="{{ _('Copy the code') }}" aria-label="{{ _('Copy the code') }}">
+                        {{ icon('copy', size=16) }}
+                    </button>
+                </div>
+                {% for v in views if v.actions | trim %}
+                <div class="workbench-view-actions" data-workbench-view-actions="{{ v.key }}" hidden>{{ v.actions }}</div>
+                {% endfor %}
+            </div>
+
+            {# The views, keyed by the type the hub takes for the code (uvl in
+               uvlhub, the key its panel had), by their feature's name for the
+               others. #}
+            <div class="workbench-view workbench-view-code" id="workbench-view-code" data-panel-key="{{ panel.key }}"
+                 {% if views %}role="tabpanel" aria-labelledby="workbench-tab-code"{% else %}role="region" aria-label="{{ _('Code') }}"{% endif %}>
+                <textarea id="workbench-editor" class="d-none" aria-label="{{ _('Code of the %(noun)s', noun=panel.noun) }}"></textarea>
+                <div id="workbench-skeleton" class="workbench-skeleton{% if not selected_file %} d-none{% endif %}" aria-hidden="true">
+                    <span class="skeleton skeleton-line"></span>
+                    <span class="skeleton skeleton-line"></span>
+                    <span class="skeleton skeleton-line"></span>
+                    <span class="skeleton skeleton-line"></span>
+                    <span class="skeleton skeleton-line"></span>
+                    <span class="skeleton skeleton-line"></span>
+                    <span class="skeleton skeleton-line"></span>
+                    <span class="skeleton skeleton-line"></span>
                 </div>
             </div>
-            <div class="card-body p-0 panel-body position-relative">
-                <textarea id="workbench-editor" class="d-none"></textarea>
-                <div id="workbench-skeleton" class="workbench-skeleton {% if not selected_file %}d-none {% endif %}p-4">
-                    <span class="skeleton skeleton-line" style="width: 25%;"></span>
-                    <span class="skeleton skeleton-line" style="width: 55%; margin-left: 1rem;"></span>
-                    <span class="skeleton skeleton-line" style="width: 40%; margin-left: 2rem;"></span>
-                    <span class="skeleton skeleton-line" style="width: 70%; margin-left: 3rem;"></span>
-                    <span class="skeleton skeleton-line" style="width: 50%; margin-left: 4rem;"></span>
-                    <span class="skeleton skeleton-line" style="width: 60%; margin-left: 3rem;"></span>
-                    <span class="skeleton skeleton-line" style="width: 35%; margin-left: 2rem;"></span>
-                    <span class="skeleton skeleton-line" style="width: 20%;"></span>
-                    <span class="skeleton skeleton-line" style="width: 65%; margin-left: 1rem;"></span>
-                </div>
-            </div>
+            {% for v in views %}
+            <div class="workbench-view" role="tabpanel" id="workbench-view-{{ v.key }}" aria-labelledby="workbench-tab-{{ v.key }}"
+                 data-panel-key="{{ v.key }}" tabindex="0" hidden>{{ v.panel }}</div>
+            {% endfor %}
+
+            {# What the workbench says without showing it: "Copied!". #}
+            <span class="visually-hidden" role="status" data-workbench-status></span>
+
+            {% if legacy_panels | trim %}
+            <div class="workbench-legacy-panels">{{ legacy_panels }}</div>
+            {% endif %}
         </div>
-    </div>
 
-    {# A panel beside the file's (factlabel's FM Fact Label). Without any,
-       the file's panel takes the whole width. #}
-    {{ side_panel }}
-</div>{# /row workbench-panels-grid #}
-</div>{# /col-lg-9 workbench-panels #}
+    </div>
+</section>
 
 {# The dialogs the actions open (uvl's LaTeX export). #}
 {% for hook in get_template_hooks("hubfile.workbench.dialogs") %}{{ hook(selected_file) | safe }}{% endfor %}

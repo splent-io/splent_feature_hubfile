@@ -32,10 +32,24 @@ def test_the_workbench_provides_the_codemirror_it_bundles():
     assert "window.CodeMirror = CodeMirror;" in workbench
 
 
-def test_the_workbench_loads_its_bundle_before_any_inline_script():
+def test_the_workbench_runs_no_inline_script():
+    """Its data comes as JSON, its script and styles in the bundle, so a
+    strict content security policy runs it as it is."""
     text = (PACKAGE / "templates" / "hooks" / "workbench_scripts.html").read_text()
+    data = text.index('type="application/json" id="workbench-data"')
     bundle = text.index("filename='workbench.bundle.js'")
-    assert text.index("filename='workbench.css'") < bundle
-    inline = re.search(r"<script(?![^>]*\bsrc=)", text)
-    assert inline and bundle < inline.start()
+    assert data < bundle
+    # Every script of the template is the data or a file.
+    for tag in re.findall(r"<script\b[^>]*>", text):
+        assert "src=" in tag or 'type="application/json"' in tag, tag
+    assert "<style" not in text
     assert "subfolder='vendor'" not in text
+    workbench = (PACKAGE / "templates" / "hooks" / "workbench.html").read_text()
+    assert "filename='workbench.css'" in workbench
+    assert "<script" not in workbench and "style=" not in workbench
+
+
+def test_the_bundle_carries_the_workbench_s_script_and_styles():
+    entry = (PACKAGE / "assets" / "js" / "workbench.js").read_text()
+    assert 'import "../css/workbench.css";' in entry
+    assert 'from "./workbench_view.js";' in entry

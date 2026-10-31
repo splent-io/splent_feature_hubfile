@@ -92,6 +92,17 @@ def takes_any_file(isolated_artifacts, monkeypatch, test_app):
     return artifacts
 
 
+def _state(body):
+    """What the workbench's script reads of the page (hooks.workbench_state)."""
+    data = re.search(
+        r'<script type="application/json" id="workbench-data"[^>]*>(.*?)</script>',
+        body,
+        re.S,
+    )
+    assert data, "the page has no workbench data"
+    return json.loads(html.unescape(data.group(1)))
+
+
 # ── The workbench on the dataset page ────────────────────────────────────────
 
 
@@ -105,6 +116,15 @@ def test_dataset_page_shows_the_workbench(
     assert "No models in this dataset yet" not in body
     assert 'id="workbench-editor"' in body
     assert 'id="file-tree"' in body
+    # The files always in view, each a link to its page, the open one the
+    # current page; and a list to pick one from on a narrow screen.
+    assert re.search(
+        r'<a class="workbench-tree-item workbench-tree-link" href="/doi/10\.1234/test1/files/model\.uvl"'
+        r'[^>]*aria-current="page"',
+        body,
+    )
+    assert 'href="/doi/10.1234/test1/files/other.uvl"' in body
+    assert re.search(r'<option value="\d+" selected>model\.uvl</option>', body)
     # What the hub calls its files: models in a hub of UVL models, files in
     # an app without the feature that names them.
     assert f"2 {_panel_nouns(test_client)}" in body
@@ -114,11 +134,15 @@ def test_dataset_page_shows_the_workbench(
     assert "/hubfile/dist/workbench.css" in body
     assert "/hubfile/vendor/" not in body
     assert "cdn.jsdelivr.net/npm/codemirror" not in body
-    # Without a side panel (factlabel adds one) the file's panel takes the
-    # whole width.
-    if not get_template_hooks("hubfile.workbench.side_panel"):
-        key = _panel_key(test_client)
-        assert f'class="col-lg-12 col-12 workbench-{key}-row"' in body
+    # Its data is no script, and the workbench's script is the bundle's
+    # (no inline script runs on the page for it).
+    assert '<script type="application/json" id="workbench-data"' in body
+    assert "const WORKBENCH" not in body
+    # Without another view (factlabel adds one) the code is the only view,
+    # with no tabs to choose between.
+    if not get_template_hooks("hubfile.workbench.views"):
+        assert 'role="tablist"' not in body
+        assert 'id="workbench-view-code"' in body
 
 
 def test_a_file_url_opens_that_file(test_client, make_user, make_dataset, make_hubfile):
@@ -128,11 +152,39 @@ def test_a_file_url_opens_that_file(test_client, make_user, make_dataset, make_h
 
     assert response.status_code == 200
     body = response.data.decode()
-    assert f"initialFileId: {file_id}" in body
+    assert _state(body)["initialFileId"] == file_id
+    assert re.search(
+        r'href="/doi/10\.1234/test1/files/model\.uvl"[^>]*aria-current="page"', body
+    )
     # dataset's breadcrumb names the file the route chose, whatever classes
     # it draws the entry with.
     assert re.search(r'<li class="breadcrumb-item[^"]*"[^>]*>model\.uvl</li>', body)
     assert "file_view_cookie=" in response.headers["Set-Cookie"]
+
+
+def test_the_landing_opens_the_file_it_is_asked_for(
+    test_client, make_user, make_dataset, make_hubfile
+):
+    """?file=<id> opens that file of the dataset; another dataset's file, or
+    none, leaves the first open."""
+    dataset_id, file_id = _public_file(
+        test_client, make_user, make_dataset, make_hubfile
+    )
+    with test_client.application.app_context():
+        from splent_io.splent_feature_dataset.models import DataSet
+        from splent_framework.db import db
+
+        other_id = next(
+            f.id for f in db.session.get(DataSet, dataset_id).files() if f.id != file_id
+        )
+
+    asked = _state(
+        test_client.get(f"/doi/10.1234/test1/?file={other_id}").data.decode()
+    )
+    stray = _state(test_client.get("/doi/10.1234/test1/?file=999999").data.decode())
+
+    assert asked["initialFileId"] == other_id
+    assert stray["initialFileId"] == file_id
 
 
 def test_an_unknown_file_or_doi_is_404(
@@ -176,9 +228,18 @@ def test_domain_features_extend_the_workbench(
         lambda f: {"mode": "pizza", "label": "PIZZA", "logo": "/pizza.svg"},
     )
     register_template_hook(
+        "hubfile.workbench.views",
+        lambda f: {
+            "key": "extra",
+            "label": "Extra",
+            "panel": '<div id="extra-view">view</div>',
+            "actions": '<button id="extra-action">Go</button>',
+        },
+    )
+    # The name factlabel 0.7 filled, still drawn for one minor.
+    register_template_hook(
         "hubfile.workbench.side_panel",
-        lambda f: '<div class="col-lg-5 col-12" data-panel-col="extra">'
-        '<div class="card panel-section" data-panel-key="extra">side</div></div>',
+        lambda f: '<div class="card" data-panel-key="side">side</div>',
     )
     register_template_hook(
         "hubfile.workbench.content", lambda f: {"ide_url": f"/ide/{f.id}"}
@@ -191,16 +252,30 @@ def test_domain_features_extend_the_workbench(
     assert f'"splot": "/splot/{file_id}"' in body
     assert f'href="/ide/{file_id}"' in body
     assert 'id="legacy"' in body
-    assert 'data-panel-key="extra"' in body
+    # Another view is a tab beside the code, its panel hidden until it is
+    # chosen, with the buttons it has while it is open.
     key = _panel_key(test_client)
-    assert f'class="col-lg-7 col-12 workbench-{key}-row"' in body
+    assert re.search(r'role="tab" id="workbench-tab-code"\s+aria-selected="true"', body)
+    assert re.search(r'role="tab" id="workbench-tab-extra"[^>]*>Extra</button>', body)
+    assert re.search(
+        r'role="tabpanel" id="workbench-view-extra"[^>]*data-panel-key="extra"[^>]*hidden>'
+        r'<div id="extra-view">',
+        body,
+    )
+    assert f'id="workbench-view-code" data-panel-key="{key}"' in body
+    assert re.search(
+        r'data-workbench-view-actions="extra" hidden><button id="extra-action">', body
+    )
+    assert 'data-panel-key="side"' in body
     assert 'id="extra-dialog"' in body
-    # Its script comes after CodeMirror and before the workbench's own.
+    # Its script comes after CodeMirror, whose bundle comes after the data.
     script = body.index(f"/* mode {dataset_id} */")
-    assert body.index("workbench.bundle.js") < script < body.index("const WORKBENCH")
+    assert (
+        body.index('id="workbench-data"') < body.index("workbench.bundle.js") < script
+    )
     # The open file is shown as its feature says, and so is each one.
     assert re.search(r'id="workbench-file-logo" src="/pizza.svg"', body)
-    assert '"mode": "pizza"' in body
+    assert all(f["view"]["mode"] == "pizza" for f in _state(body)["files"])
     assert re.search(r'id="workbench-export-file">PIZZA<', body)
     assert content["ide_url"] == f"/ide/{file_id}"
 
@@ -216,18 +291,11 @@ def test_a_hub_of_any_file_browses_files(
 
     body = test_client.get(f"/records/{public_id}/files/readings.csv").data.decode()
 
-    for words in (
-        "Previous file",
-        "Next file",
-        "Browse files in this dataset",
-        "Search files…",
-        "Export file",
-    ):
+    for words in ("Files</h2>", "Go to file", "Open a file", "No files match."):
         assert words in body
-    assert "Previous model" not in body and "Search models" not in body
-    assert 'workbench-file-row" data-panel-col="file"' in body
-    assert 'data-panel-key="file"' in body
-    assert 'panelStorage: "hubfile.workbench"' in body
+    assert "Go to model" not in body and "Models</h2>" not in body
+    assert 'id="workbench-view-code" data-panel-key="file"' in body
+    assert _state(body)["panelStorage"] == "hubfile.workbench"
 
 
 def test_the_feature_that_knows_the_type_names_its_files(
@@ -245,10 +313,10 @@ def test_the_feature_that_knows_the_type_names_its_files(
 
     body = test_client.get("/doi/10.1234/test1/").data.decode()
 
-    assert "Previous model" in body and "Search models…" in body
-    # The panel is keyed by the type.
+    assert "Models</h2>" in body and "Go to model" in body
+    # The code view is keyed by the type.
     assert 'data-panel-key="model"' in body
-    assert 'panelStorage: "models.wb"' in body
+    assert _state(body)["panelStorage"] == "models.wb"
 
 
 # ── Reading a file ───────────────────────────────────────────────────────────
@@ -436,10 +504,12 @@ def test_a_file_published_on_the_hub_is_public_under_its_landing(
 
     assert page.status_code == 200
     body = page.data.decode()
-    assert f"initialFileId: {file_id}" in body
+    state = _state(body)
+    assert state["initialFileId"] == file_id
     # The workbench takes a reader to its page there, never to the owner's
     # view of a draft, which a visitor cannot open.
-    assert f'viewUrl: "/records/{public_id}/files/readings.csv"' in body
+    assert state["files"][0]["viewUrl"] == f"/records/{public_id}/files/readings.csv"
+    assert f'href="/records/{public_id}/files/readings.csv"' in body
     assert "/datasets/unsynchronized/" not in body
     assert content["view_url"] == f"/records/{public_id}/files/readings.csv"
     assert raw.status_code == 200
@@ -464,7 +534,9 @@ def test_a_draft_has_no_file_pages_under_a_landing(
     body = test_client.get(
         f"/datasets/unsynchronized/{dataset_id}/files/{file_id}"
     ).data.decode()
-    assert f'viewUrl: "/datasets/unsynchronized/{dataset_id}/files/{file_id}"' in body
+    assert f"/datasets/unsynchronized/{dataset_id}/files/{file_id}" in [
+        f["viewUrl"] for f in _state(body)["files"]
+    ]
 
 
 def test_a_withdrawn_dataset_leaves_no_file_under_its_landing(
@@ -504,7 +576,9 @@ def test_a_file_with_a_doi_answers_under_the_canonical_landing_too(
     raw = test_client.get(f"/records/{public_id}/files/raw/model.uvl")
 
     assert page.status_code == 200
-    assert 'viewUrl: "/doi/10.1234/test1/files/model.uvl"' in page.data.decode()
+    assert "/doi/10.1234/test1/files/model.uvl" in [
+        f["viewUrl"] for f in _state(page.data.decode())["files"]
+    ]
     assert raw.data == test_client.get("/doi/10.1234/test1/files/raw/model.uvl/").data
 
 
@@ -722,7 +796,7 @@ def test_a_file_no_feature_knows_is_plain_text_under_its_label(
 
     assert "src=" not in logo and "d-none" in logo
     assert label.group(1).strip() and "d-none" not in label.group(0)
-    assert '"mode": null' in body
+    assert all(f["view"]["mode"] is None for f in _state(body)["files"])
     assert "uvl_logo" not in body
 
 
@@ -736,7 +810,11 @@ def test_the_workbench_buttons_are_icons_with_names(
         r"<button\b[^>]*hubfile-icon-btn[^>]*>.*?</button>", body, re.S
     )
 
-    assert len(buttons) == 5  # previous, next, collapse, copy, export
+    # Copy, and those the views add (factlabel's); Download says it in words.
+    assert any('id="workbench-copy"' in button for button in buttons)
+    assert re.search(
+        r'id="workbench-export-toggle"[^>]*>\s*<svg[^>]*>.*?</svg>Download', body, re.S
+    )
     for button in buttons:
         assert "aria-label=" in button.split(">", 1)[0], button
         assert 'class="splent-icon' in button

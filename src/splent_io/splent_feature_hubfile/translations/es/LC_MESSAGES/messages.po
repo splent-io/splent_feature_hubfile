@@ -43,3 +43,57 @@ msgstr "Ver"
 msgid "Download"
 msgstr "Descargar"
 
+#: src/splent_io/splent_feature_hubfile/hooks.py:244
+msgid "Copied!"
+msgstr "¡Copiado!"
+
+#: src/splent_io/splent_feature_hubfile/hooks.py:245
+#, python-format
+msgid "The %(noun)s could not be loaded."
+msgstr "No se ha podido cargar el %(noun)s."
+
+#: src/splent_io/splent_feature_hubfile/templates/hooks/workbench.html:20
+msgid "File"
+msgstr "Fichero"
+
+#: src/splent_io/splent_feature_hubfile/templates/hooks/workbench.html:63
+#, python-format
+msgid "%(n)s %(nouns)s"
+msgstr "%(n)s %(nouns)s"
+
+#: src/splent_io/splent_feature_hubfile/templates/hooks/workbench.html:68
+#, python-format
+msgid "Open a %(noun)s"
+msgstr "Abre un %(noun)s"
+
+#: src/splent_io/splent_feature_hubfile/templates/hooks/workbench.html:85
+#: src/splent_io/splent_feature_hubfile/templates/hooks/workbench.html:86
+#, python-format
+msgid "Go to %(noun)s"
+msgstr "Ir al %(noun)s"
+
+#: src/splent_io/splent_feature_hubfile/templates/hooks/workbench.html:92
+#, python-format
+msgid "No %(nouns)s match."
+msgstr "No hay %(nouns)s que coincidan."
+
+#: src/splent_io/splent_feature_hubfile/templates/hooks/workbench.html:135
+#, python-format
+msgid "Views of the %(noun)s"
+msgstr "Vistas del %(noun)s"
+
+#: src/splent_io/splent_feature_hubfile/templates/hooks/workbench.html:137
+#: src/splent_io/splent_feature_hubfile/templates/hooks/workbench.html:145
+#: src/splent_io/splent_feature_hubfile/templates/hooks/workbench.html:162
+msgid "Code"
+msgstr "Código"
+
+#: src/splent_io/splent_feature_hubfile/templates/hooks/workbench.html:149
+msgid "Copy the code"
+msgstr "Copiar el código"
+
+#: src/splent_io/splent_feature_hubfile/templates/hooks/workbench.html:163
+#, python-format
+msgid "Code of the %(noun)s"
+msgstr "Código del %(noun)s"
+

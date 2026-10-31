@@ -179,7 +179,8 @@ and `/records/<public_id>/files/` for an identifier of the hub's own
 (local_publication's), which answer without a session as the landing does.
 A dataset with a DOI answers under `/records/<public_id>/` too. A draft has
 no landing, and its owner reads its files at the draft's address. The
-workbench puts the page of the file it opens in the address bar.
+workbench puts the page of the file it opens in the address bar, and the
+dataset's landing opens the file `?file=<id>` names.
 
 A raw address answers a file as it is, on the hub's own origin, whatever
 its owner uploaded, so nothing a file holds runs there:
@@ -349,9 +350,8 @@ feature fills them from `hooks.py`.
 |------|--------------|
 | `dataset.form.upload` | The upload zone of the upload form: a Dropzone that stages each file in its upload as it is dropped, and the import from a GitHub repository unless `HUBFILE_GITHUB_IMPORT` is false, with the files an import from a URL (uvl's) staged and the upload they are in |
 | `dataset.form.scripts` | The bundle of the upload zone, ahead of dataset's own on the upload and edit form |
-| `dataset.view.meta` | The file tree of the dataset page |
-| `dataset.view.workbench` | The file picker, the panel that shows the open file and its exports |
-| `dataset.view.scripts` | The workbench bundle (CodeMirror) and the workbench's script |
+| `dataset.view.workbench` | The file workbench: the tree of the files and the open file, its header and its views |
+| `dataset.view.scripts` | The workbench's data and its bundle (CodeMirror, the workbench's script and styles) |
 
 The upload zone is the provider of dataset's upload contract
 (`window.SPLENT.dataset.uploads`, which dataset's README describes):
@@ -373,41 +373,66 @@ for it when a file comes, and shows "Valid syntax" or the error on the file.
 
 ## The file workbench
 
-The workbench of the dataset page shows any file as text, in a read-only
-CodeMirror, with a picker, the folders of the dataset, a copy button and an
-export menu with the file itself. Whatever a kind of file adds comes from
-the feature that knows it, through these slots (`hooks.py`), so the hub
-imports none of them:
+The workbench of the dataset page shows the files as a repository does.
+The files are always in view at the left, as the tree of the folders they
+came in, each a link to its page, the open one marked as the current page
+(`aria-current="page"`), with a "Go to file" filter above them. The open
+file is at the right: its header (its format, its name, its size, what can
+be done with it and a Download menu with the file itself) over its views as
+tabs, its code first, in a read-only CodeMirror with a copy button. On a
+narrow workbench (under 640px, a container query) the tree gives way to a
+list to pick a file from, above the open file.
+
+A click on a file opens it in place and adds its page to the history, so
+Back and Forward move between the files opened. In the tree the arrow keys
+move between the entries and open the file they rest on, replacing the
+address rather than adding one; Right and Left open and fold a folder, Home
+and End go to the first and the last entry. In the filter, Down goes to the
+tree, Enter opens the first match and Escape clears it. The tabs move with
+Left and Right, and the view chosen last is remembered in the browser under
+`<storage>.view`.
+
+Whatever a kind of file adds comes from the feature that knows it, through
+these slots (`hooks.py`), so the hub imports none of them:
 
 | Slot | What goes in |
 |------|--------------|
-| `hubfile.workbench.panel(kind)` | What the workbench and the upload zone call the files of a hub whose one type is `kind` (None for several): `{"noun", "nouns", "example", "storage", "key"}`, "file", "files", a path for the GitHub import's placeholder, the prefix of the keys its collapsed panels are remembered under, and the panel's key, the type's name. uvl's are "model" and "models", under `uvlhub.wb` |
-| `hubfile.workbench.file_view(hubfile)` | How a file is shown: `{"mode", "logo", "label"}`, its CodeMirror mode, the logo of the panel's header and the name of its format. A file no feature knows is plain text under its type's label |
-| `hubfile.workbench.export_items(selected_file)` | Entries of the export menu (uvl: Glencoe, DIMACS, SPLOT) |
+| `hubfile.workbench.panel(kind)` | What the workbench and the upload zone call the files of a hub whose one type is `kind` (None for several): `{"noun", "nouns", "example", "storage", "key"}`, "file", "files", a path for the GitHub import's placeholder, the prefix of the key the chosen view is remembered under, and the code view's key, the type's name. uvl's are "model" and "models", under `uvlhub.wb` |
+| `hubfile.workbench.file_view(hubfile)` | How a file is shown: `{"mode", "logo", "label"}`, its CodeMirror mode, the logo of its format in the file's header and the name of its format. A file no feature knows is plain text under its type's label |
+| `hubfile.workbench.export_items(selected_file)` | Entries of the Download menu (uvl: Glencoe, DIMACS, SPLOT) |
 | `hubfile.workbench.file_urls(hubfile)` | `{format: url}` for those entries, and for any button marked `data-workbench-format` (uvl: `latex`) |
-| `hubfile.workbench.actions(selected_file)` | Buttons of the panel's header (uvl: "Export to LaTeX", "Open with Flamapy IDE") |
+| `hubfile.workbench.actions(selected_file)` | Buttons of the file's header (uvl: "Export to LaTeX", "Open with Flamapy IDE") |
 | `hubfile.workbench.uvl_actions(selected_file)` | The same, under the name flamapy 0.3 filled. Deprecated: it goes in the next minor |
-| `hubfile.workbench.side_panel(selected_file)` | A panel beside the file's (factlabel's FM Fact Label) |
+| `hubfile.workbench.views(selected_file)` | Another view of the open file, a tab beside its code, the width of the workbench: `{"key", "label", "panel", "actions"}`, its name, the tab's words, its markup and the buttons shown beside the tabs while it is open, or a list of them (factlabel's Fact label) |
+| `hubfile.workbench.side_panel(selected_file)` | A panel under the views, the name factlabel 0.7 filled. Deprecated: it goes in the next minor |
 | `hubfile.workbench.dialogs(selected_file)` | The dialogs those buttons open (uvl's LaTeX export) |
-| `hubfile.workbench.scripts(dataset)` | Scripts and styles after CodeMirror and before the workbench's script (uvl's CodeMirror mode) |
+| `hubfile.workbench.scripts(dataset)` | Scripts and styles after the workbench's bundle, before the page is ready (uvl's CodeMirror mode) |
 | `hubfile.workbench.content(hubfile)` | Fields added to `/hubfiles/<id>/workbench-content` (uvl: `ide_url`) |
 
-As a file is picked, the panel takes its mode, logo and label, an export
-entry or a `data-workbench-format` button shows only when the file has
-that format among its URLs, and a link marked `data-workbench-href="<field>"`
-follows that field of the file's workbench content and hides when it has
-none. `/hubfiles/<id>/workbench-content` answers the file's text as
-`content` (`uvl` up to 0.5).
+As a file opens, the header takes its name, size, logo and label, a
+Download entry or a `data-workbench-format` button shows only when the
+file has that format among its URLs, a link marked
+`data-workbench-href="<field>"` follows that field of the file's workbench
+content and hides when it has none, and an element marked
+`data-workbench-current-name` (dataset's breadcrumb) takes the file's name.
+`/hubfiles/<id>/workbench-content` answers the file's text as `content`
+(`uvl` up to 0.5).
 
-The panel of the open file is keyed by the one type the hub takes
-(`workbench-uvl-row` and `data-panel-key="uvl"` in uvlhub, the names its
-workbench gave them, `file` in a hub of any file), and its ids are the
-workbench's own (`workbench-editor`, `workbench-file-size`,
-`file-picker-*`). The page lists its files in `window.WORKBENCH.files`;
+The page's data is a JSON script, `#workbench-data` (`workbench_state`):
+the files, the open one, the code view's key, where the chosen view is
+remembered and the words the script writes. The bundle reads it into
+`window.WORKBENCH`; `WORKBENCH.files` lists the files and
 `WORKBENCH.models`, the name up to 0.9.0, which factlabel 0.6 and uvl 0.2
-read, is the same list. The collapsed panels are remembered in the
-browser under `<storage>.panel.<key>.collapsed`, `hubfile.workbench` unless
-the type's feature names another (uvl keeps uvlhub's `uvlhub.wb`).
+read, is the same list, and `window.workbenchCurrentFileId()` names the
+open one. The script sends `workbench:loading` and `workbench:content` as
+a file opens, and `workbench:view-shown` (`{key, fileId}`) when a view's
+tab opens: a view drawn by measuring itself, as factlabel's label is, waits
+for it, since a hidden tab has no size.
+
+The code view is keyed by the one type the hub takes (`data-panel-key="uvl"`
+in uvlhub, `file` in a hub of any file), and its ids are the workbench's
+own (`workbench-editor`, `workbench-file-name`, `workbench-file-size`,
+`file-tree`, `workbench-filter`, `workbench-file-select`).
 
 The LaTeX export, the UVL logo and mode and the "Open with Flamapy IDE"
 link were this feature's and flamapy's up to hubfile 0.5: they are the uvl
@@ -421,7 +446,7 @@ Two bundles, which the SPLENT toolchain builds from `frontend/package.json`:
 | Entry | Source | Loaded by | Ships |
 |-------|--------|-----------|-------|
 | `hubfile` | `assets/js/scripts.js` | dataset's upload form (`dataset.form.scripts`), ahead of dataset's own bundle | Dropzone 5.9.3 (MIT) |
-| `workbench` | `assets/js/workbench.js` | the dataset page (`dataset.view.scripts`), before the workbench's script, with `workbench.css` | CodeMirror 5.65.16 (MIT), its simple mode and folding addons and their stylesheets |
+| `workbench` | `assets/js/workbench.js` | the dataset page (`dataset.view.scripts`), after the workbench's data, with `workbench.css`, which the workbench links ahead of its markup | CodeMirror 5.65.16 (MIT), its simple mode and folding addons and their stylesheets, the workbench's script (`workbench_view.js`) and styles (`assets/css/workbench.css`) |
 
 Both libraries are npm dependencies, locked in `frontend/package-lock.json`,
 and nothing of them is vendored or served from a CDN; they are byte for
@@ -432,9 +457,9 @@ Dropzone is a singleton (`Dropzone.autoDiscover` makes every `.dropzone`
 of a page a zone), so this feature is the one that bundles it, and
 `product:validate` refuses a product where another feature bundles it too:
 dataset uses the zone through the upload contract, never its own Dropzone.
-The workbench's script and the modes other features add
-(`hubfile.workbench.scripts`, uvl's mode of UVL) are inline scripts that
-find CodeMirror as `window.CodeMirror`, which the workbench bundle sets and
+The modes other features add (`hubfile.workbench.scripts`, uvl's mode of
+UVL) load after the bundle and find CodeMirror as `window.CodeMirror`,
+which the workbench bundle sets and
 this feature declares it provides (`splent.provides`, `CodeMirror`
 5.65.16); a feature that adds a mode declares it consumes it, and
 `product:validate` checks the versions agree. The templates use the shell's
