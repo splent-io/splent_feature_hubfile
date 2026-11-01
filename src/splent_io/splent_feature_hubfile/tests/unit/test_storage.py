@@ -206,14 +206,20 @@ def test_a_repaired_copy_is_what_is_read_and_the_published_file_stays(tmp_path):
     service.backend.put(hubfile.storage_key, str(published))
 
     assert not service.has_readable(hubfile)
-    assert service.read_readable_text(hubfile) == ("features\n    Root/With.Dots\n", False)
+    assert service.read_readable_text(hubfile) == (
+        "features\n    Root/With.Dots\n",
+        False,
+    )
 
     repaired = tmp_path / "repaired.uvl"
     repaired.write_text('features\n    "Root/With.Dots"\n')
     service.put_readable(hubfile, str(repaired))
 
     assert service.has_readable(hubfile)
-    assert service.read_readable_text(hubfile) == ('features\n    "Root/With.Dots"\n', True)
+    assert service.read_readable_text(hubfile) == (
+        'features\n    "Root/With.Dots"\n',
+        True,
+    )
     with service.readable_file(hubfile) as path:
         assert path.endswith(".uvl")
         assert open(path).read().startswith('features\n    "Root')
