@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splent_feature_hubfile"
-version = "0.12.0"
+version = "0.13.0"
 readme = "README.md"
 requires-python = ">=3.13"
 license = "LGPL-3.0-or-later"
@@ -66,7 +66,7 @@ provides = { "CodeMirror" = { "kind" = "lib", "global" = "CodeMirror", "version"
 consumes = {}
 csp      = {}
 bundled  = { "codemirror" = "5.65.16 MIT", "dropzone" = "5.9.3 MIT", "webpack" = "5.112.2 MIT" }
-manifest_sha256 = "2596a837a6f4cce85f2719030e663df7f86affdfac986d5c13e5cb6c419f6252"
+manifest_sha256 = "0894f980c869f9297c5ee3b8b9bfb3274bd770a82bcd6b1bb83306302e06c50a"
 
 [tool.splent.config]
 HUBFILE_TASKS_MODE = ""
