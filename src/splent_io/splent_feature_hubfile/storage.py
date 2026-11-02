@@ -778,6 +778,35 @@ class StorageService:
                 written += 1
         return written
 
+    def formats_of(self, dataset, sample: int = 200) -> set[str]:
+        """The folders an archive of ``dataset`` would have something in now.
+
+        A derived format counts once any file has it: some models can never
+        be converted to it, so waiting for every one would keep it off for
+        good. The first ``sample`` files answer, since a page asks this for
+        several datasets and one can hold thousands of files.
+        """
+        from splent_io.splent_feature_hubfile import artifacts
+        from splent_io.splent_feature_hubfile.models import Hubfile
+
+        wanted = set(self.archive_formats())
+        found: set[str] = set()
+        hubfiles = (
+            Hubfile.query.filter_by(dataset_id=dataset.id)
+            .order_by(Hubfile.id)
+            .limit(sample)
+        )
+        for hubfile in hubfiles:
+            kind = artifacts.type_of(hubfile)
+            found.add(artifacts.archive_folder(kind))
+            for fmt in wanted - found:
+                derived = artifacts.derived_format(fmt, kind)
+                if derived and self.derived_location(hubfile, fmt, derived.extension):
+                    found.add(fmt)
+            if wanted <= found:
+                break
+        return found
+
     def manifest(self, dataset, derived=False) -> Manifest:
         """What a deposit of ``dataset`` holds (PB-7): each file of it, at
         ``<folder>/<relative path>`` as write_archive lays it out, and with
