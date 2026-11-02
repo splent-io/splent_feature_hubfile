@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splent_feature_hubfile"
-version = "0.13.0"
+version = "0.13.1"
 readme = "README.md"
 requires-python = ">=3.13"
 license = "LGPL-3.0-or-later"
@@ -49,7 +49,7 @@ uploads-cleanup = { usage = "[OPTIONS]", help = "Remove the expired uploads unde
 [tool.splent.contract.requires]
 features = ["auth", "dataset>=0.10.0"]
 env_vars = ["HUBFILE_FILE_EXTENSIONS", "HUBFILE_FILE_MAX_SIZE", "HUBFILE_GITHUB_IMPORT", "HUBFILE_MAX_FILES", "HUBFILE_MAX_UNZIPPED_BYTES", "HUBFILE_MAX_ZIP_RATIO", "HUBFILE_STORAGE_BACKEND", "HUBFILE_STORAGE_ROOT", "HUBFILE_TASKS_MODE", "HUBFILE_UNPACK_ARCHIVES", "HUBFILE_UPLOAD_EXPIRY_HOURS", "HUBFILE_ZIP_MAX_SIZE"]
-signals  = ["dataset-deleted", "dataset-published", "dataset-updated", "dataset-withdrawn", "user-deleting"]
+signals  = ["dataset-deleted", "dataset-hidden-changed", "dataset-published", "dataset-updated", "dataset-withdrawn", "user-deleting"]
 
 [tool.splent.contract.extensible]
 services  = ["HubfileDownloadRecordService", "HubfileService", "HubfileViewRecordService", "StorageService", "UploadIngestService", "UploadSessionService"]
