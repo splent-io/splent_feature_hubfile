@@ -80,6 +80,13 @@ def search_follows_a_withdrawal(sender, dataset, **kwargs):
     index_files_of(dataset)
 
 
+@connect_signal("dataset-hidden-changed", "splent_feature_hubfile")
+def search_follows_hiding(sender, dataset, **kwargs):
+    from splent_io.splent_feature_hubfile.search_sources import index_files_of
+
+    index_files_of(dataset)
+
+
 @connect_signal("dataset-deleted", "splent_feature_hubfile")
 def search_forgets_a_deletion(sender, dataset_id, **kwargs):
     from splent_io.splent_feature_hubfile.search_sources import forget_files_of
