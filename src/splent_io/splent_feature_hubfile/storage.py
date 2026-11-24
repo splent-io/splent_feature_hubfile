@@ -632,6 +632,20 @@ class StorageService:
         with self.backend.writing(self.derived_key(hubfile, fmt)) as path:
             yield path
 
+    def discard_derived(self, hubfile, fmt: str, extension: str) -> bool:
+        """Take the ``fmt`` artifact of ``hubfile`` away now, wherever it is
+        (the layout of hubfile 0.4 included): the feature that derives it can
+        no longer make it from the file as it reads it today, and what an
+        earlier making left is not served in its place. Answers whether
+        there was one."""
+        keys = [self.derived_key(hubfile, fmt)]
+        if hubfile.storage_key is None:
+            keys.append(self.legacy_derived_key(hubfile, fmt, extension))
+        found = [key for key in keys if self.backend.exists(key)]
+        for key in found:
+            self.backend.delete(key)
+        return bool(found)
+
     # ── Placing files, inside a transaction ──
 
     def place(self, source_path: str, key: str, *, release_source=False, session=None):

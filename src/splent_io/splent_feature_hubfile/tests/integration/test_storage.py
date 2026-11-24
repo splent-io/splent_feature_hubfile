@@ -110,6 +110,32 @@ def test_a_deleted_file_goes_to_the_trash_with_what_was_derived_from_it(
         assert not any(StorageService().backend.keys(prefix))
 
 
+def test_a_discarded_derived_artifact_is_no_longer_served(
+    clean_database, storage, make_user, make_dataset, make_hubfile
+):
+    hubfile = make_hubfile(make_dataset(make_user()))
+    with StorageService().writing_derived(hubfile, "dimacs") as path:
+        open(path, "w").write("p cnf 1 0\n")
+
+    assert StorageService().discard_derived(hubfile, "dimacs", ".cnf") is True
+    assert not StorageService().has_derived(hubfile, "dimacs", ".cnf")
+    assert StorageService().discard_derived(hubfile, "dimacs", ".cnf") is False
+
+
+def test_a_derived_artifact_of_the_old_layout_is_discarded_where_it_is(
+    clean_database, storage, store, make_user, make_dataset, make_legacy_hubfile
+):
+    hubfile = make_legacy_hubfile(make_dataset(make_user()), directory="nested")
+    legacy = store / StorageService.legacy_derived_key(hubfile, "dimacs", ".cnf")
+    legacy.parent.mkdir(parents=True, exist_ok=True)
+    legacy.write_text("p cnf 1 0\n")
+    assert StorageService().has_derived(hubfile, "dimacs", ".cnf")
+
+    assert StorageService().discard_derived(hubfile, "dimacs", ".cnf") is True
+    assert not legacy.exists()
+    assert not StorageService().has_derived(hubfile, "dimacs", ".cnf")
+
+
 def test_a_discarded_dataset_goes_to_the_trash_once_the_deletion_commits(
     clean_database,
     storage,

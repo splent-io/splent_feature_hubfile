@@ -40,7 +40,10 @@ only a column. A file whose content is replaced gets a key of its own,
 `datasets/<id>/src/<file>-<revision>`, and the old one goes once the
 replacement commits, and so does what was derived from it (PB-7): until
 the domain features derive it again, the file has nothing derived rather
-than what came of another content. The row says where its file is (`storage_key`), what
+than what came of another content. A domain feature that can no longer
+make one of its artifacts from a file takes the old one away with
+`StorageService.discard_derived(hubfile, format, extension)`, in either
+layout, for the same reason. The row says where its file is (`storage_key`), what
 was found when it moved (`storage_status`), what its checksum is
 (`checksum_algo`: sha256, or md5 for the rows of uvlhub before 2.0), the
 sha256 of its content whatever the checksum is (`content_sha256`), and its
