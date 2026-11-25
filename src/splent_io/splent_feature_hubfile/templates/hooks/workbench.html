@@ -14,7 +14,7 @@
 
    What it calls the files, and the key of the code view, come from the
    type the hub takes (panel, hooks.workbench_panel): "file" and "files",
-   uvl's "model" and "models" in uvlhub. How a file is shown, what can be
+   uvl's "model" and "models" on a hub of UVL models. How a file is shown, what can be
    done with it and its other views come from the features that know it
    (hooks.py). #}
 {% set view = file_view(selected_file) if selected_file else {"logo": none, "label": _("File")} %}
@@ -155,8 +155,8 @@
                 {% endfor %}
             </div>
 
-            {# The views, keyed by the type the hub takes for the code (uvl in
-               uvlhub, the key its panel had), by their feature's name for the
+            {# The views, keyed by the type the hub takes for the code (uvl on
+               a hub of UVL models, the key its panel had), by their feature's name for the
                others. #}
             <div class="workbench-view workbench-view-code" id="workbench-view-code" data-panel-key="{{ panel.key }}"
                  {% if views %}role="tabpanel" aria-labelledby="workbench-tab-code"{% else %}role="region" aria-label="{{ _('Code') }}"{% endif %}>

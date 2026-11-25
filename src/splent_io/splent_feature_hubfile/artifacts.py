@@ -188,7 +188,7 @@ def type_of(hubfile) -> str:
 
 def files_noun(config=None) -> str:
     """What the pages call the files of the hub: the noun of the one type
-    that takes them ("UVL files" in uvlhub), or "files" when several do, or
+    that takes them ("UVL files" on a hub of UVL models), or "files" when several do, or
     none."""
     kinds = artifact_types(config)
     return kinds[0].noun if len(kinds) == 1 else "files"
@@ -234,7 +234,8 @@ def original_folders(config=None) -> list[str]:
 def archive_formats(config=None) -> list[str]:
     """The folders of an archive of a dataset: those of the types the hub
     takes, the generic one last, then what is derived from them, in the
-    order they were registered (uvl, glencoe, dimacs, splot in uvlhub)."""
+    order they were registered (uvl, glencoe, dimacs, splot on a hub of UVL
+    models)."""
     kinds = artifact_types(config)
     taken = {kind.name for kind in kinds}
     folders = list(dict.fromkeys(kind.folder for kind in kinds))

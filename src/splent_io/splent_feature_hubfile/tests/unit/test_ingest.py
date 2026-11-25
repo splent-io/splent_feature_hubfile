@@ -1,6 +1,5 @@
-"""Ported from uvlhub's hubfile unit tests: upload staging (zip
-extraction, folders, duplicates, path traversal). The LaTeX export went
-to the uvl feature, with its tests."""
+"""Upload staging (zip extraction, folders, duplicates, path traversal). The
+LaTeX export went to the uvl feature, with its tests."""
 
 import logging
 import os

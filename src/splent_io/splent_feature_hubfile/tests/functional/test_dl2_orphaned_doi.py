@@ -1,6 +1,6 @@
 """DL-2 (P0): a file at a DOI left without its dataset is a 404.
 
-Regression tests for 04-plancha-uvlhub3.md §4.5 DL-2, the part that is
+Regression tests for DL-2, the part that is
 hubfile's. dataset deleted published datasets within 30 days of their
 creation and left their metadata behind, with its DOI and no dataset, and
 the file pages of the DOI read through nothing: a 500. dataset no longer

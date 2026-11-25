@@ -9,7 +9,7 @@ A file that is renamed leaves its old addresses behind:
 old path under the dataset's DOI a 404. hubfile_alias keeps the folder and
 the name a file had, compared byte for byte (utf8mb4_bin), so those
 addresses answer with a 308 to the current one; an alias goes with its
-file. The migration of uvlhub 2.12 fills it for the files it renames
+file. The migration from version 2.12 fills it for the files it renames
 (DM-10: a second file on one path gets ~<id>); nothing else did rename a
 file before, so there is nothing to carry over.
 

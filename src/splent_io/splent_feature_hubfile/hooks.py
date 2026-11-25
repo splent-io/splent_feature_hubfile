@@ -32,7 +32,7 @@ imports them:
   several), as {"noun": "file", "nouns": "files", "example": a path for the
   GitHub import, "storage": the prefix of the keys the workbench remembers
   its chosen view under, "key": the key of the file's code view, the
-  type's name by default}; uvl's are models, as in uvlhub,
+  type's name by default}; uvl's are models,
 - hubfile.workbench.file_view(hubfile): how the workbench shows a file, as
   {"mode": the CodeMirror mode, "logo": an image of its format for the
   file's header, "label": the name of the format}; a file no feature knows
@@ -96,7 +96,7 @@ def file_view(hubfile) -> dict:
 def workbench_panel() -> dict:
     """What the workbench and the upload zone call the files of the hub, and
     the key of the workbench's panel: those of the one type the hub takes,
-    the panel keyed by its name ("uvl" in uvlhub), or "file" when it takes
+    the panel keyed by its name ("uvl" for UVL models), or "file" when it takes
     several; files, unless the feature that knows the type says otherwise
     (hubfile.workbench.panel)."""
     from splent_io.splent_feature_hubfile.artifacts import GENERIC, artifact_types

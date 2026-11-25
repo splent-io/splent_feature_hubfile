@@ -43,7 +43,7 @@ UUID_PREFIX_RE = re.compile(
 def files_path(dataset) -> str | None:
     """Where the pages of the files of ``dataset`` are: under its landing.
     That is /doi/<doi>/files/ for a DOI (dataset's landing_path, the
-    addresses uvlhub froze, CO-1), and /records/<public_id>/files/ for an
+    addresses version 2.12 froze, CO-1), and /records/<public_id>/files/ for an
     identifier of the hub's own, under the canonical landing (CO-5), which
     local_publication's is and hubfile serves whatever the provider. None
     for a draft, which has no landing: its owner reads its files at
@@ -359,7 +359,7 @@ class HubfileDownloadRecordService(BaseService):
 
         if not existing_record:
             self.create_new_record(hubfile=hubfile, user_cookie=user_cookie)
-            # uvlhub incremented its statistics here; they listen instead.
+            # The statistics listen for this signal rather than being counted here.
             hubfile_downloaded.send(current_app._get_current_object(), hubfile=hubfile)
 
         return user_cookie
@@ -389,7 +389,7 @@ class HubfileViewRecordService(BaseService):
         existing = self.the_record_exists(hubfile=hubfile, user_cookie=user_cookie)
         if not existing:
             self.create_new_record(hubfile=hubfile, user_cookie=user_cookie)
-            # uvlhub incremented its statistics here; they listen instead.
+            # The statistics listen for this signal rather than being counted here.
             hubfile_viewed.send(current_app._get_current_object(), hubfile=hubfile)
 
         return user_cookie

@@ -24,7 +24,7 @@ hubfile 0.4 are found where they are and moving them is a rename.
 StorageBackend is what another one (S3) implements.
 
 Nothing is written over: a file is written next to its key and renamed onto
-it, so a hard link into the store (how the migration of uvlhub.io fills it)
+it, so a hard link into the store (how a migration may fill it)
 never changes the copy it came from.
 
 Inside a transaction a file is placed at its key at once, and the
@@ -137,7 +137,7 @@ def sha256_of(path: str) -> str:
 
 def checksum_algorithm(checksum) -> str | None:
     """The algorithm a stored checksum was computed with, read off its
-    shape: sha256 since uvlhub 2.0, md5 before it (DM-16). None for
+    shape: sha256 since version 2.0, md5 before it (DM-16). None for
     anything else (the seeds' "checksum3")."""
     value = (checksum or "").strip().lower()
     if len(value) in (32, 64) and all(c in "0123456789abcdef" for c in value):
@@ -741,7 +741,7 @@ class StorageService:
 
     def write_archive(self, archive, dataset, formats=None, prefix="") -> int:
         """Write the files of ``dataset`` to the open ZipFile ``archive``, as
-        uvlhub laid them out: ``<folder>/<relative path>`` for each file,
+        version 2.12 laid them out: ``<folder>/<relative path>`` for each file,
         ``uvl`` being the folder of a UVL model, and
         ``<format>/<folder of the file>/<name>.<extension>`` for each
         artifact derived from one (artifacts.py), under ``prefix``. Only the
@@ -907,7 +907,7 @@ class StorageService:
     def archive_formats() -> list[str]:
         """The folders an archive of a dataset can hold: those of the file
         types, then the derived formats, in the order they were registered
-        (uvl, glencoe, dimacs, splot in uvlhub)."""
+        (uvl, glencoe, dimacs, splot on a hub of UVL models)."""
         from splent_io.splent_feature_hubfile import artifacts
 
         return artifacts.archive_formats()

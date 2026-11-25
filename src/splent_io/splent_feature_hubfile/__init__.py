@@ -61,8 +61,7 @@ def init_feature(app):
 
     # The raw content of a public file is readable from any site, like
     # GitHub's raw URLs: FactLabel and the Flamapy IDE fetch it from their
-    # own origins. routes.raw_headers says so on each answer; uvlhub opened
-    # /hubfiles/raw/* in its app factory.
+    # own origins. routes.raw_headers says so on each answer.
 
 
 def cap_the_uploads(app):

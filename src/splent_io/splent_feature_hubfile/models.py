@@ -12,9 +12,9 @@ logger = logging.getLogger(__name__)
 
 
 class Hubfile(db.Model):
-    """A file of a dataset. Same table as uvlhub's.
+    """A file of a dataset. Same table as version 2.12's.
 
-    uvlhub's ``feature_model_id`` is not declared here: the uvl feature,
+    ``feature_model_id`` is not declared here: the uvl feature,
     stacked on top, adds it (one feature model per UVL file).
     """
 
@@ -38,8 +38,8 @@ class Hubfile(db.Model):
     # unverified (a checksum of no known algorithm, as the seeds') or conflict
     # (another file at its key). ok for a file stored since.
     storage_status = db.Column(db.String(16))
-    # The algorithm of ``checksum``: sha256, or md5 for the rows uvlhub wrote
-    # before 2.0 (DM-16). content_sha256 is the sha256 of the content
+    # The algorithm of ``checksum``: sha256, or md5 for the rows written
+    # before version 2.0 (DM-16). content_sha256 is the sha256 of the content
     # whatever ``checksum`` is, computed when the content is stored.
     checksum_algo = db.Column(db.String(16))
     content_sha256 = db.Column(db.String(64))

@@ -45,7 +45,7 @@ make one of its artifacts from a file takes the old one away with
 `StorageService.discard_derived(hubfile, format, extension)`, in either
 layout, for the same reason. The row says where its file is (`storage_key`), what
 was found when it moved (`storage_status`), what its checksum is
-(`checksum_algo`: sha256, or md5 for the rows of uvlhub before 2.0), the
+(`checksum_algo`: sha256, or md5 for the rows written before version 2.0), the
 sha256 of its content whatever the checksum is (`content_sha256`), and its
 type (`artifact_type`, see below).
 
@@ -118,7 +118,7 @@ stay. A dry run works on a database that does not have this release's
 columns yet; a real run needs its migrations. A transfer of a dataset moves
 its files the same way first, in its own transaction.
 
-For the migration of uvlhub.io (MIG-05): mirror `uploads/` into
+For a migration from version 2.12 (MIG-05): mirror `uploads/` into
 `<root>/.legacy_mirror/`, inside the same mount as the store, and run the
 command with `--source` and `--link`: each file is hard linked to its key,
 the mirror stays as it is, and `hubfiles.storage_status` says what was
@@ -177,7 +177,7 @@ answer (below).
 | `/datasets/unsynchronized/<id>/files/<file id>` | `view_unsynchronized_file` | A draft's file, for whoever may read the draft |
 
 A file's page is under its dataset's landing (`HubfileService.get_hubfile_url`,
-`files_path`): `/doi/<doi>/files/` for a DOI, the addresses uvlhub froze,
+`files_path`): `/doi/<doi>/files/` for a DOI, the addresses version 2.12 froze,
 and `/records/<public_id>/files/` for an identifier of the hub's own
 (local_publication's), which answer without a session as the landing does.
 A dataset with a DOI answers under `/records/<public_id>/` too. A draft has
@@ -201,8 +201,8 @@ its owner uploaded, so nothing a file holds runs there:
   is answered for any site.
 
 flamapyIDE and FactLabel fetch a UVL model, which is text, from their own
-sites at `/hubfiles/raw/<id>/<name>` (`Hubfile.public_raw_url`), as they
-did from uvlhub.
+sites at `/hubfiles/raw/<id>/<name>` (`Hubfile.public_raw_url`), the
+address they have always used.
 
 `raw_uvl` and `view_uvl_with_doi`, the endpoints' names up to 0.9.0, still
 build and answer the same addresses for `url_for` and for the features that
@@ -287,9 +287,9 @@ it, and says what each type takes. The upload route takes a request as big
 as the largest file of any type or the largest ZIP, plus 1 MiB for the form
 around it, and no other route does: the app's `MAX_CONTENT_LENGTH` stays
 the cap of the rest, and one the deployment's environment sets is kept. A
-body over the cap is a 413 the zone shows as the file's error. In uvlhub
-that is 100 MiB and 1 MiB, so nginx's `client_max_body_size` needs to be
-`101M` at least.
+body over the cap is a 413 the zone shows as the file's error. With a
+100 MiB cap that is 100 MiB and 1 MiB, so nginx's `client_max_body_size`
+needs to be `101M` at least.
 
 ## Copying and removing a file
 
@@ -323,7 +323,7 @@ addresses answer with a permanent redirect, 308, to the current one:
 A path or a name a file of the dataset has now is that file's, whatever an
 alias says, and the file is checked first: an address of a file the reader
 may not read is a 404, old or new. Nothing in hubfile renames a file yet.
-The migration of uvlhub 2.12 fills the table for the files it renames: of
+The migration from version 2.12 fills the table for the files it renames: of
 two files on one path, the first by id keeps the path, the one v2.12
 served there, and every other gets `~<id>` before its extension (DM-10).
 `HubfileService.was_named(hubfile, name)` and
@@ -400,7 +400,7 @@ these slots (`hooks.py`), so the hub imports none of them:
 
 | Slot | What goes in |
 |------|--------------|
-| `hubfile.workbench.panel(kind)` | What the workbench and the upload zone call the files of a hub whose one type is `kind` (None for several): `{"noun", "nouns", "example", "storage", "key"}`, "file", "files", a path for the GitHub import's placeholder, the prefix of the key the chosen view is remembered under, and the code view's key, the type's name. uvl's are "model" and "models", under `uvlhub.wb` |
+| `hubfile.workbench.panel(kind)` | What the workbench and the upload zone call the files of a hub whose one type is `kind` (None for several): `{"noun", "nouns", "example", "storage", "key"}`, "file", "files", a path for the GitHub import's placeholder, the prefix of the key the chosen view is remembered under, and the code view's key, the type's name. uvl's are "model" and "models", under its `UVL_WORKBENCH_STORAGE` |
 | `hubfile.workbench.file_view(hubfile)` | How a file is shown: `{"mode", "logo", "label"}`, its CodeMirror mode, the logo of its format in the file's header and the name of its format. A file no feature knows is plain text under its type's label |
 | `hubfile.workbench.export_items(selected_file)` | Entries of the Download menu (uvl: Glencoe, DIMACS, SPLOT) |
 | `hubfile.workbench.file_urls(hubfile)` | `{format: url}` for those entries, and for any button marked `data-workbench-format` (uvl: `latex`) |
@@ -433,13 +433,13 @@ tab opens: a view drawn by measuring itself, as factlabel's label is, waits
 for it, since a hidden tab has no size.
 
 The code view is keyed by the one type the hub takes (`data-panel-key="uvl"`
-in uvlhub, `file` in a hub of any file), and its ids are the workbench's
+on a hub of UVL models, `file` in a hub of any file), and its ids are the workbench's
 own (`workbench-editor`, `workbench-file-name`, `workbench-file-size`,
 `file-tree`, `workbench-filter`, `workbench-file-select`).
 
 The LaTeX export, the UVL logo and mode and the "Open with Flamapy IDE"
 link were this feature's and flamapy's up to hubfile 0.5: they are the uvl
-feature's now, with uvlhighlight, uvl-parser and antlr4, and uvlhub's sample
+feature's now, with uvlhighlight, uvl-parser and antlr4, and the sample
 models and their seeder.
 
 ## Frontend

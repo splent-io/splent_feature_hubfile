@@ -15,7 +15,7 @@ Here each one goes to its key (storage.py)::
 and its row says so: storage_key, and storage_status with what was found.
 Before it moves, the file is checked against its row, its size and its
 checksum with the algorithm the checksum is in (sha256, or md5 for the rows
-of uvlhub before 2.0), and the sha256 of its content is written down
+written before version 2.0), and the sha256 of its content is written down
 whatever the checksum is (DM-16). It moves all the same if they differ, and
 says ``mismatch``; a checksum of no known algorithm (the seeds') moves as
 ``unverified``; a row whose file is not there stays without a key, as
@@ -28,7 +28,7 @@ The command (``splent feature:hubfile storage-migrate``) goes dataset by
 dataset and commits each one, so it can stop and run again: a row with a
 key is done, and a file already at its key from a run cut short is taken as
 it is. With ``source`` it reads the old layout from another folder (the
-mirror the migration of uvlhub.io copies in), and links or copies from it
+mirror a migration copies in), and links or copies from it
 instead of moving. ``reverse`` takes every file back to the old layout,
 before going back to hubfile 0.4.
 """

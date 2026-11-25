@@ -9,7 +9,7 @@ A file was found by building its path, user_<owner>/dataset_<id>/uvl/
 row says which: storage_key, empty for a file still in the old layout, which
 is read from there until ``splent feature:hubfile storage-migrate`` moves it
 and fills storage_status. checksum_algo says what ``checksum`` is, sha256 or
-the md5 of uvlhub before 2.0, read off its shape here (DM-16), and
+the md5 of version 2.0 and before, read off its shape here (DM-16), and
 content_sha256 is filled as each content is stored or verified.
 artifact_type is the kind of file (artifacts.py): uvl for a .uvl, whatever
 the case of the extension, and file for anything else.

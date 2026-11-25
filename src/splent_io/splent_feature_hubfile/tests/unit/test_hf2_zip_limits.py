@@ -1,6 +1,6 @@
 """HF-2 (P0): an uploaded ZIP unpacks to no more than the hub takes.
 
-Regression tests for 04-plancha-uvlhub3.md §4.7 HF-2. _safe_extract_zip
+Regression tests for HF-2. _safe_extract_zip
 kept every member inside the staging folder (zip slip), but unpacked as many
 files and bytes as a ZIP held, so a few kilobytes of ZIP bomb could fill the
 disk of the hub.

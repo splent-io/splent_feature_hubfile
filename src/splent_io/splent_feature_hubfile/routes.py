@@ -636,7 +636,7 @@ def workbench_content(file_id):
 @hubfile_bp.route("/doi/<path:doi>/files/raw/<path:filename>", methods=["GET"])
 @hubfile_bp.route("/doi/<path:doi>/files/raw/<path:filename>/", methods=["GET"])
 def doi_file_raw(doi, filename):
-    """A file of a published dataset by DOI and name (uvlhub's dataset route,
+    """A file of a published dataset by DOI and name (a dataset address,
     here because it serves a hubfile)."""
     new_doi = doi_mapping_service.get_new_doi(doi)
     if new_doi:
@@ -716,7 +716,7 @@ def _send_raw(hubfile):
     # "text/plain; charset=utf-8" as mimetype makes Flask append another
     # "; charset=utf-8", resulting in a duplicated parameter that some
     # CORS-capable fetchers (notably the FactLabel web app) choke on, and
-    # which uvlhub's DOI route answered.
+    # which the DOI route of version 2.12 answered.
     return StorageService().send(
         hubfile, mimetype=raw_mimetype(hubfile.name), as_attachment=False
     )

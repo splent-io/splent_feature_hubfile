@@ -447,7 +447,7 @@ def test_a_public_file_is_open_to_every_site_without_credentials(
     test_client, make_user, make_dataset, make_hubfile
 ):
     """D7: CORS * at each raw address of a public file of a published
-    dataset, as uvlhub answered /hubfiles/raw/ alone."""
+    dataset, as version 2.12 answered /hubfiles/raw/ alone."""
     dataset_id, file_id = _public_file(
         test_client, make_user, make_dataset, make_hubfile
     )
@@ -593,7 +593,7 @@ def test_a_file_with_a_doi_answers_under_the_canonical_landing_too(
 ):
     """/records/<public_id>/ is every published dataset's landing (CO-5):
     its files answer there as well, and the workbench keeps the /doi
-    addresses uvlhub froze."""
+    addresses version 2.12 froze."""
     dataset_id, file_id = _public_file(
         test_client, make_user, make_dataset, make_hubfile
     )
@@ -639,7 +639,7 @@ def test_raw_refuses_a_wrong_filename(
 
 def _renamed_file(test_client, make_user, make_dataset, make_hubfile, **kwargs):
     """A file served as sub/model.uvl until it was renamed to
-    model~2.uvl, as the migration of uvlhub 2.12 renames a second file on
+    model~2.uvl, as the migration from version 2.12 renames a second file on
     one path (DM-10), next to the file that kept that path."""
     from splent_framework.db import db
 
@@ -709,7 +709,7 @@ def test_a_path_a_file_had_under_the_doi_leads_to_the_one_it_has(
 def test_the_path_two_files_had_stays_the_first_ones(
     test_client, make_user, make_dataset, make_hubfile
 ):
-    """DM-10: uvlhub 2.12 served the first of two files on one path at it,
+    """DM-10: version 2.12 served the first of two files on one path at it,
     and so does 3.0; the second, renamed, keeps its old raw address by id."""
     _, kept_id, renamed_id = _renamed_file(
         test_client, make_user, make_dataset, make_hubfile

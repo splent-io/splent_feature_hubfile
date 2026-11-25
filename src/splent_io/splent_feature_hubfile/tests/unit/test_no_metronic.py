@@ -1,6 +1,6 @@
 """No Metronic left in the feature's own templates, scripts and styles.
 
-uvlhub's previous shell was Metronic, Keenthemes' commercial theme, and the
+The previous shell was Metronic, Keenthemes' commercial theme, and the
 feature drew with it: keenicons (ki-*) in the workbench, a data-kt- menu
 rule in its styles, and a dropzone built over markup and globals Metronic's
 bundle provided. The shell is AdminKit now, which has none of them, so a
