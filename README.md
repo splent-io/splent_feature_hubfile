@@ -239,11 +239,11 @@ No GET deletes anything. Another account's upload is not there (404), and
 an expired one is gone (410). An upload lasts `HUBFILE_UPLOAD_EXPIRY_HOURS`
 after its last file came. `uploads-cleanup` removes the expired ones with
 their files, the folders of uploads with no row, and the temporaries older
-than that. Nothing runs it on a schedule, so run it from cron:
-
-```text
-0 * * * * docker exec <web container> bash -lc 'cd /workspace && splent feature:hubfile uploads-cleanup'
-```
+than that. It is the feature's periodic job `hubfile.uploads-cleanup`,
+every hour, declared in `[tool.splent.schedule]`: the product's app runs it (the framework's scheduler, in the production
+profile), so nothing is set up on the host. The product moves it, changes its
+timeout or turns it off in its own `[tool.splent.schedule]`, by the job's id,
+and `splent schedule:list` shows when it runs next and how it last ended.
 
 An account that goes takes its uploads with it.
 

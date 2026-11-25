@@ -11,7 +11,7 @@ license = "LGPL-3.0-or-later"
 license-files = ["COPYING", "COPYING.LESSER"]
 
 dependencies = [
-    "splent_framework>=1.30.0",
+    "splent_framework>=1.36.0",
     "requests",
 ]
 
@@ -120,3 +120,9 @@ HUBFILE_MAX_UNZIPPED_BYTES = { type = "int", min = 1, bind = "derivation", help 
 HUBFILE_MAX_FILES = { type = "int", min = 1, bind = "derivation", help = "Most files the ZIPs of one upload may hold." }
 HUBFILE_MAX_ZIP_RATIO = { type = "int", min = 1, bind = "derivation", help = "Most a file of more than 1 MiB may grow from its compressed size." }
 HUBFILE_GITHUB_IMPORT = { type = "bool", bind = "derivation", help = "Whether the upload zone imports files from GitHub. False leaves out its part of the zone and its routes." }
+
+# The periodic jobs of the feature, run by the product's app (the framework's
+# scheduler). A product moves one, changes its timeout or turns it off in
+# its own [tool.splent.schedule], by the job's id (hubfile.<job>).
+[tool.splent.schedule]
+uploads-cleanup = { command = "uploads-cleanup", cron = "0 * * * *", timeout = 1800, help = "Remove the uploads that expired, with their files." }
