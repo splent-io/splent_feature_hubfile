@@ -11,7 +11,7 @@ license = "LGPL-3.0-or-later"
 license-files = ["COPYING", "COPYING.LESSER"]
 
 dependencies = [
-    "splent_framework>=1.47.0",
+    "splent_framework>=1.48.0",
     "requests",
 ]
 
@@ -113,9 +113,9 @@ HUBFILE_STORAGE_ROOT = { type = "str", bind = "deploy", help = "Where the files 
 HUBFILE_STORAGE_BACKEND = { type = "enum", choices = ["local"], bind = "deploy", help = "The store that holds the files." }
 HUBFILE_UPLOAD_EXPIRY_HOURS = { type = "int", min = 1, bind = "deploy", help = "Hours an upload under way, and any other temporary, lasts before it is swept." }
 HUBFILE_FILE_EXTENSIONS = { type = "list", pattern = "\\*|\\.?[A-Za-z0-9][A-Za-z0-9._-]*", bind = "derivation", uvl = true, help = "Extensions of the generic file type, [\"*\"] for any file. Empty takes none." }
-HUBFILE_FILE_MAX_SIZE = { type = "size", bind = "derivation", help = "Largest file of the generic type, as 20M, 1G or a number of bytes. 0 means no limit." }
+HUBFILE_FILE_MAX_SIZE = { type = "size", front = "request_size", bind = "derivation", help = "Largest file of the generic type, as 20M, 1G or a number of bytes. 0 means no limit." }
 HUBFILE_UNPACK_ARCHIVES = { type = "bool", bind = "derivation", help = "Whether an uploaded ZIP is unpacked into its files. False keeps it as a file of the type that takes it." }
-HUBFILE_ZIP_MAX_SIZE = { type = "size", bind = "derivation", help = "Largest ZIP an upload takes, before it unpacks. 0 means no limit." }
+HUBFILE_ZIP_MAX_SIZE = { type = "size", front = "request_size", bind = "derivation", help = "Largest ZIP an upload takes, before it unpacks. 0 means no limit." }
 HUBFILE_MAX_UNZIPPED_BYTES = { type = "int", min = 1, bind = "derivation", help = "Most bytes the ZIPs of one upload may unpack to." }
 HUBFILE_MAX_FILES = { type = "int", min = 1, bind = "derivation", help = "Most files the ZIPs of one upload may hold." }
 HUBFILE_MAX_ZIP_RATIO = { type = "int", min = 1, bind = "derivation", help = "Most a file of more than 1 MiB may grow from its compressed size." }
