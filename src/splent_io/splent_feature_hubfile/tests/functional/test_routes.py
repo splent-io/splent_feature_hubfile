@@ -1123,6 +1123,32 @@ def test_upload_from_github_stages_the_raw_file(
     assert len(os.listdir(store / "uploads" / upload_id)) == 1
 
 
+def test_a_repository_named_after_a_github_page_keeps_its_name(
+    test_client, make_user, login, store, takes_models, imports_from_github
+):
+    from splent_io.splent_feature_hubfile.uploads import new_upload_id
+
+    with test_client.application.app_context():
+        make_user()
+    login()
+
+    with patch(FETCH, return_value=_github_body()) as fetch:
+        test_client.post(
+            "/hubfile/upload-github",
+            json={
+                "upload_id": new_upload_id(),
+                "uuid": "gh1",
+                "github_url": "https://github.com/o/o.github.io.git",
+                "branch": "dev",
+                "file_path": "m/a.uvl",
+            },
+        )
+
+    assert fetch.call_args.args == (
+        "https://raw.githubusercontent.com/o/o.github.io/dev/m/a.uvl",
+    )
+
+
 def test_upload_from_github_validates_its_input(
     test_client, make_user, login, takes_models, imports_from_github
 ):

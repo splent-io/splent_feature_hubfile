@@ -463,9 +463,7 @@ class UploadIngestService:
                 target_path = Path(dest_dir) / member_path
                 # Containment check.
                 target_path_resolved = target_path.resolve()
-                if not str(target_path_resolved).startswith(
-                    str(Path(dest_dir).resolve())
-                ):
+                if not target_path_resolved.is_relative_to(Path(dest_dir).resolve()):
                     raise ValueError(
                         f"[INGEST] Zip slip detected in {zip_path}: {member.filename}"
                     )

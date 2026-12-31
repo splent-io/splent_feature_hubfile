@@ -157,10 +157,11 @@ def test_prepare_files_raises_when_no_uvl_files(tmp_path):
         _ingest().prepare_files(str(root), takes=_models)
 
 
-def test_safe_extract_zip_rejects_path_traversal(tmp_path):
+@pytest.mark.parametrize("member", ["../escape.uvl", "../dest_too/escape.uvl"])
+def test_safe_extract_zip_rejects_path_traversal(tmp_path, member):
     evil = tmp_path / "evil.zip"
     with zipfile.ZipFile(evil, "w") as zf:
-        zf.writestr("../escape.uvl", "pwned")
+        zf.writestr(member, "pwned")
     dest = tmp_path / "dest"
     dest.mkdir()
 

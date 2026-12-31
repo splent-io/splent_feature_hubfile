@@ -248,7 +248,7 @@ def upload_from_github():
             return jsonify({"message": f"{filename} is not a file this hub takes"}), 400
 
         # Limpiar URL (remover .git, https://, github.com/, etc)
-        github_url = github_url.rstrip("/").replace(".git", "")
+        github_url = github_url.rstrip("/").removesuffix(".git")
         if github_url.startswith("https://"):
             github_url = github_url[8:]
         elif github_url.startswith("http://"):
@@ -321,7 +321,7 @@ def list_github_files():
             ), 400
 
         # Limpiar URL
-        github_url = github_url.rstrip("/").replace(".git", "")
+        github_url = github_url.rstrip("/").removesuffix(".git")
         if github_url.startswith("https://"):
             github_url = github_url[8:]
         elif github_url.startswith("http://"):
