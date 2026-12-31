@@ -16,7 +16,6 @@ from flask import (
 )
 from flask_babel import gettext as _
 from flask_login import current_user
-from splent_framework.db import db
 from splent_framework.fetch import FetchError, fetch
 from splent_framework.hooks.template_hooks import get_template_hooks
 from splent_framework.services.service_locator import service_proxy
@@ -25,6 +24,7 @@ from splent_io.splent_feature_auth.decorators import login_required
 from splent_io.splent_feature_hubfile import artifacts, hubfile_bp
 from splent_io.splent_feature_hubfile.storage import StorageService
 from splent_io.splent_feature_hubfile.uploads import UploadError
+from splent_io.splent_feature_hubfile.web import current_visitor
 
 hubfile_view_record_service = service_proxy("HubfileViewRecordService")
 hubfile_download_record_service = service_proxy("HubfileDownloadRecordService")
@@ -83,7 +83,6 @@ def _render_dataset_with_file(dataset, selected_file):
 
 
 def _refused(error: UploadError):
-    db.session.rollback()
     return jsonify({"message": str(error)}), error.status
 
 
@@ -116,13 +115,12 @@ def upload_file():
         return jsonify({"message": "UUID is missing"}), 400
 
     try:
-        upload = upload_service.open(current_user, request.form.get("upload_id"))
-        staged = upload_service.stage_stream(upload, part, file)
-        db.session.commit()
+        upload, staged = upload_service.receive(
+            current_user, request.form.get("upload_id"), part, file
+        )
     except UploadError as error:
         return _refused(error)
     except Exception:
-        db.session.rollback()
         current_app.logger.exception("The upload of a file failed")
         return jsonify({"message": "The file could not be stored."}), 500
 
@@ -278,9 +276,9 @@ def upload_from_github():
         # size its type takes.
         part = data.get("uuid") or uuid_module.uuid4().hex
         try:
-            upload = upload_service.open(current_user, data.get("upload_id"))
-            staged = upload_service.stage_bytes(upload, part, filename, bytes(content))
-            db.session.commit()
+            upload, staged = upload_service.receive_bytes(
+                current_user, data.get("upload_id"), part, filename, bytes(content)
+            )
         except UploadError as error:
             return _refused(error)
 
@@ -290,7 +288,6 @@ def upload_from_github():
         )
 
     except Exception:
-        db.session.rollback()
         current_app.logger.exception("Unexpected error in upload_from_github")
         return jsonify({"message": "The file could not be imported from GitHub."}), 500
 
@@ -408,12 +405,7 @@ def delete():
         return jsonify({"message": "Filename is missing"}), 400
 
     try:
-        upload = upload_service.owned(current_user, data.get("upload_id"))
-        removed = upload_service.remove_part(upload, part)
-        if not removed:
-            db.session.rollback()
-            return jsonify({"message": "File not found"}), 404
-        db.session.commit()
+        upload_service.take_out(current_user, data.get("upload_id"), part)
     except UploadError as error:
         return _refused(error)
     return jsonify({"message": "File deleted successfully"}), 200
@@ -426,7 +418,9 @@ def download_file(file_id):
     if not StorageService().exists(hubfile):
         abort(404, description="File missing in storage")
 
-    user_cookie = hubfile_download_record_service.create_cookie(hubfile=hubfile)
+    user_cookie = hubfile_download_record_service.create_cookie(
+        hubfile, current_visitor("file_download_cookie")
+    )
 
     resp = make_response(StorageService().send(hubfile, as_attachment=True))
     resp.set_cookie("file_download_cookie", user_cookie)
@@ -440,13 +434,10 @@ def clear_temp():
     """Empty the upload ``upload_id``: "Clear all" in the zone."""
     data = request.get_json(silent=True) or {}
     try:
-        upload = upload_service.owned(current_user, data.get("upload_id"))
-        upload_service.discard(upload)
-        db.session.commit()
+        upload_service.clear(current_user, data.get("upload_id"))
     except UploadError as error:
         return _refused(error)
     except Exception as e:
-        db.session.rollback()
         return jsonify({"error": f"Error clearing the upload: {str(e)}"}), 500
     return jsonify({"message": "Upload cleared"}), 200
 
@@ -462,7 +453,9 @@ def view_unsynchronized_file(dataset_id, file_id):
         abort(404)
     dataset_access.readable_or_404(dataset)
 
-    user_cookie = hubfile_view_record_service.create_cookie(hubfile=selected_file)
+    user_cookie = hubfile_view_record_service.create_cookie(
+        selected_file, current_visitor("file_view_cookie")
+    )
     resp = make_response(_render_dataset_with_file(dataset, selected_file))
     resp.set_cookie("file_view_cookie", user_cookie)
     return resp
@@ -539,7 +532,9 @@ def _file_page(dataset, filename, address):
             abort(404)
         return redirect(address(renamed.name), code=RENAMED)
 
-    user_cookie = hubfile_view_record_service.create_cookie(hubfile=selected_file)
+    user_cookie = hubfile_view_record_service.create_cookie(
+        selected_file, current_visitor("file_view_cookie")
+    )
     resp = make_response(_render_dataset_with_file(dataset, selected_file))
     resp.set_cookie("file_view_cookie", user_cookie)
     return resp
@@ -603,7 +598,9 @@ def workbench_content(file_id):
         current_app.logger.exception("The text of file %s could not be read", file_id)
         content = _("The file could not be read.")
 
-    user_cookie = hubfile_view_record_service.create_cookie(hubfile=selected_file)
+    user_cookie = hubfile_view_record_service.create_cookie(
+        selected_file, current_visitor("file_view_cookie")
+    )
     payload = {
         "id": selected_file.id,
         "name": selected_file.name,

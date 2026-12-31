@@ -801,16 +801,11 @@ class StorageService:
         several datasets and one can hold thousands of files.
         """
         from splent_io.splent_feature_hubfile import artifacts
-        from splent_io.splent_feature_hubfile.models import Hubfile
+        from splent_io.splent_feature_hubfile.repositories import HubfileRepository
 
         wanted = set(self.archive_formats())
         found: set[str] = set()
-        hubfiles = (
-            Hubfile.query.filter_by(dataset_id=dataset.id)
-            .order_by(Hubfile.id)
-            .limit(sample)
-        )
-        for hubfile in hubfiles:
+        for hubfile in HubfileRepository().of_dataset(dataset.id, limit=sample):
             kind = artifacts.type_of(hubfile)
             found.add(artifacts.archive_folder(kind))
             for fmt in wanted - found:

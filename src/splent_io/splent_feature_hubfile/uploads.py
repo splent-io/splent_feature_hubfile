@@ -27,6 +27,7 @@ import re
 import secrets
 import time
 import unicodedata
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -37,6 +38,7 @@ from splent_framework.db import db
 
 from splent_io.splent_feature_hubfile import artifacts
 from splent_io.splent_feature_hubfile.models import Hubfile, StagedFile, UploadSession
+from splent_io.splent_feature_hubfile.repositories import UploadSessionRepository
 from splent_io.splent_feature_hubfile.storage import (
     UPLOADS,
     StorageService,
@@ -135,7 +137,43 @@ class UploadSessionService:
 
     def __init__(self):
         self.session = db.session
+        self.repository = UploadSessionRepository()
         self.storage = StorageService()
+
+    # ── What the upload zone asks, each one a transaction ──
+
+    @contextmanager
+    def _transaction(self):
+        try:
+            yield
+            self.session.commit()
+        except Exception:
+            self.session.rollback()
+            raise
+
+    def receive(self, user, upload_id, part: str, file_storage):
+        """Stage a file the zone sends in the upload ``upload_id`` of ``user``.
+        Answers the upload and the staged files."""
+        with self._transaction():
+            upload = self.open(user, upload_id)
+            staged = self.stage_stream(upload, part, file_storage)
+        return upload, staged
+
+    def receive_bytes(self, user, upload_id, part: str, filename: str, data: bytes):
+        """As receive, for a file the hub fetched itself (GitHub)."""
+        with self._transaction():
+            upload = self.open(user, upload_id)
+            staged = self.stage_bytes(upload, part, filename, data)
+        return upload, staged
+
+    def take_out(self, user, upload_id, part: str) -> None:
+        with self._transaction():
+            if not self.remove_part(self.owned(user, upload_id), part):
+                raise UploadError("File not found", 404)
+
+    def clear(self, user, upload_id) -> None:
+        with self._transaction():
+            self.discard(self.owned(user, upload_id))
 
     # ── Uploads ──
 
@@ -155,7 +193,7 @@ class UploadSessionService:
         if upload_id is not None and not UPLOAD_ID_RE.match(str(upload_id)):
             raise UploadError("The upload is not there.", 404)
         self._sweep_expired_of(user)
-        upload = self.session.get(UploadSession, upload_id) if upload_id else None
+        upload = self.repository.get_by_id(upload_id) if upload_id else None
         if upload is not None:
             self._check_owner(upload, user)
             return upload
@@ -172,7 +210,7 @@ class UploadSessionService:
         """The upload ``upload_id`` of ``user``, or UploadError."""
         if not upload_id or not UPLOAD_ID_RE.match(str(upload_id)):
             raise UploadError("The upload is not there.", 404)
-        upload = self.session.get(UploadSession, upload_id)
+        upload = self.repository.get_by_id(upload_id)
         if upload is None:
             raise UploadError(
                 "The upload is not there: it may have expired. Reload the page "
@@ -443,10 +481,7 @@ class UploadSessionService:
     # ── Expiry ──
 
     def _sweep_expired_of(self, user) -> None:
-        expired = UploadSession.query.filter(
-            UploadSession.user_id == user.id, UploadSession.expires_at <= utcnow()
-        ).all()
-        for upload in expired:
+        for upload in self.repository.expired_of(user.id, utcnow()):
             self.discard(upload)
 
     def sweep(self, dry_run: bool = False) -> dict:
@@ -454,12 +489,12 @@ class UploadSessionService:
         uploads that have no row any more, and the temporaries older than the
         expiry. Commits, unless ``dry_run``, which only counts."""
         now = utcnow()
-        expired = UploadSession.query.filter(UploadSession.expires_at <= now).all()
+        expired = self.repository.expired(now)
         report = {
             "uploads": len(expired),
             "staged_files": sum(len(upload.files) for upload in expired),
         }
-        known = {row.id for row in self.session.query(UploadSession.id)}
+        known = self.repository.every_id()
         cutoff = self.expiry().total_seconds()
         backend = self.storage.backend
         orphans = [

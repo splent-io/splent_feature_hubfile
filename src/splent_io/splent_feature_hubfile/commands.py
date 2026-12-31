@@ -34,22 +34,6 @@ def _has_storage_columns() -> bool:
     return "storage_key" in columns
 
 
-def _rows(dataset_id, with_columns: bool):
-    """The files to look at, with their owner, read with plain SQL so a dry
-    run works on a database that predates the columns."""
-    keyed = ", h.storage_key, h.artifact_type" if with_columns else ""
-    sql = (
-        "SELECT h.id, h.dataset_id, d.user_id, h.name, h.directory_path, "
-        f"h.checksum, h.size{keyed} FROM hubfiles h JOIN datasets d ON d.id = h.dataset_id"
-    )
-    params = {}
-    if dataset_id is not None:
-        sql += " WHERE h.dataset_id = :dataset_id"
-        params["dataset_id"] = dataset_id
-    sql += " ORDER BY h.dataset_id, h.id"
-    return db.session.execute(sa.text(sql), params).all()
-
-
 @click.command("storage-migrate")
 @click.option("--dry-run", is_flag=True, help="Say what would move, and move nothing.")
 @click.option(
@@ -74,6 +58,7 @@ def _rows(dataset_id, with_columns: bool):
 def storage_migrate(dry_run, dataset_id, source, link, reverse, verbose):
     """Move the files of the old layout (user_<owner>/dataset_<id>/...) to their keys."""
     from splent_io.splent_feature_hubfile import legacy
+    from splent_io.splent_feature_hubfile.repositories import HubfileRepository
     from splent_io.splent_feature_hubfile.storage import StorageService, storage_root
 
     storage = StorageService()
@@ -91,7 +76,8 @@ def storage_migrate(dry_run, dataset_id, source, link, reverse, verbose):
 
     counts = Counter()
     accounted = set()
-    rows = _rows(dataset_id, with_columns)
+    files = HubfileRepository()
+    rows = files.rows_with_owner(dataset_id, with_columns)
     for row in rows:
         accounted |= legacy.expected_keys(storage, row)
 
@@ -102,14 +88,10 @@ def storage_migrate(dry_run, dataset_id, source, link, reverse, verbose):
             if verbose:
                 click.echo(f"  {status:<11} hubfile {row.id}  {_where(storage, row)}")
     else:
-        from splent_io.splent_feature_hubfile.models import Hubfile
-
         owners = {row.id: row.user_id for row in rows}
         datasets = sorted({row.dataset_id for row in rows})
         for current in datasets:
-            hubfiles = (
-                Hubfile.query.filter_by(dataset_id=current).order_by(Hubfile.id).all()
-            )
+            hubfiles = files.of_dataset(current)
             for hubfile in hubfiles:
                 if hubfile.storage_key:
                     counts["done"] += 1
@@ -184,13 +166,10 @@ def _report(counts, orphans, total, dry_run, verbose):
 
 def _reverse(storage, dataset_id, dry_run, verbose):
     from splent_io.splent_feature_hubfile import legacy
-    from splent_io.splent_feature_hubfile.models import Hubfile
+    from splent_io.splent_feature_hubfile.repositories import HubfileRepository
 
-    query = Hubfile.query.filter(Hubfile.storage_key.isnot(None))
-    if dataset_id is not None:
-        query = query.filter(Hubfile.dataset_id == dataset_id)
     back = kept = 0
-    for hubfile in query.order_by(Hubfile.dataset_id, Hubfile.id).all():
+    for hubfile in HubfileRepository().with_key(dataset_id):
         owner_id = hubfile.dataset.user_id
         if dry_run:
             free = not storage.backend.exists(

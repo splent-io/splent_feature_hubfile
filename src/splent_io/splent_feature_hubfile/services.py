@@ -9,8 +9,7 @@ from pathlib import Path
 from typing import List, Tuple
 from urllib.parse import quote, urlsplit
 
-from flask import current_app, has_app_context, request
-from flask_login import current_user
+from flask import current_app, has_app_context
 from splent_framework.services.BaseService import BaseService
 from werkzeug.utils import secure_filename
 
@@ -34,6 +33,7 @@ from splent_io.splent_feature_hubfile.signals import (
     hubfile_viewed,
 )
 from splent_io.splent_feature_hubfile.storage import StorageService, sha256_of
+from splent_io.splent_feature_hubfile.web import Visitor, current_visitor
 
 UUID_PREFIX_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}_"
@@ -311,13 +311,8 @@ class HubfileService(BaseService):
         themselves can go (the dataset feature deletes a whole dataset)."""
         if not hubfile_ids:
             return
-        session = self.repository.session
-        session.query(HubfileViewRecord).filter(
-            HubfileViewRecord.file_id.in_(hubfile_ids)
-        ).delete(synchronize_session=False)
-        session.query(HubfileDownloadRecord).filter(
-            HubfileDownloadRecord.file_id.in_(hubfile_ids)
-        ).delete(synchronize_session=False)
+        self.hubfile_view_record_repository.delete_of_files(hubfile_ids)
+        self.hubfile_download_record_repository.delete_of_files(hubfile_ids)
 
     def notify_changed(self, hubfile: Hubfile) -> None:
         """Re-run the domain processing for a file whose content was replaced,
@@ -326,39 +321,30 @@ class HubfileService(BaseService):
             hubfile, hubfile_id=hubfile.id, path=StorageService().local_path(hubfile)
         )
 
-    def clear_temp(self):
-        """Wipe and recreate the current user's temp folder, where dataset 0.4
-        and earlier staged an upload. Uploads are staged by upload_id now
-        (uploads.py), and nothing of this feature writes there.
-
-        Raises on I/O error; the route maps the outcome to an HTTP response."""
-        temp_folder = current_user.temp_folder()
-        if os.path.exists(temp_folder):
-            shutil.rmtree(temp_folder, ignore_errors=True)
-        os.makedirs(temp_folder, exist_ok=True)
-
 
 class HubfileDownloadRecordService(BaseService):
     def __init__(self):
         super().__init__(HubfileDownloadRecordRepository())
 
-    def the_record_exists(self, hubfile: Hubfile, user_cookie: str):
-        return self.repository.the_record_exists(hubfile, user_cookie)
+    def the_record_exists(
+        self, hubfile: Hubfile, user_cookie: str, user_id: int | None
+    ):
+        return self.repository.the_record_exists(hubfile, user_cookie, user_id)
 
-    def create_new_record(self, hubfile: Hubfile, user_cookie: str) -> Hubfile:
-        return self.repository.create_new_record(hubfile, user_cookie)
+    def create_new_record(
+        self, hubfile: Hubfile, user_cookie: str, user_id: int | None
+    ) -> HubfileDownloadRecord:
+        return self.repository.create_new_record(hubfile, user_cookie, user_id)
 
-    def create_cookie(self, hubfile: Hubfile):
-        user_cookie = request.cookies.get("file_download_cookie")
-        if not user_cookie:
-            user_cookie = str(uuid.uuid4())
+    def create_cookie(self, hubfile: Hubfile, visitor: Visitor | None = None) -> str:
+        """Count a download of ``hubfile`` once per visitor (the one of the
+        current request by default), and answer the cookie to know them by."""
+        if visitor is None:
+            visitor = current_visitor("file_download_cookie")
+        user_cookie = visitor.cookie or str(uuid.uuid4())
 
-        existing_record = self.the_record_exists(
-            hubfile=hubfile, user_cookie=user_cookie
-        )
-
-        if not existing_record:
-            self.create_new_record(hubfile=hubfile, user_cookie=user_cookie)
+        if not self.the_record_exists(hubfile, user_cookie, visitor.user_id):
+            self.create_new_record(hubfile, user_cookie, visitor.user_id)
             # The statistics listen for this signal rather than being counted here.
             hubfile_downloaded.send(current_app._get_current_object(), hubfile=hubfile)
 
@@ -369,26 +355,25 @@ class HubfileViewRecordService(BaseService):
     def __init__(self):
         super().__init__(HubfileViewRecordRepository())
 
-    def the_record_exists(self, hubfile: Hubfile, user_cookie: str):
-        return self.repository.the_record_exists(
-            hubfile=hubfile, user_cookie=user_cookie
-        )
+    def the_record_exists(
+        self, hubfile: Hubfile, user_cookie: str, user_id: int | None
+    ):
+        return self.repository.the_record_exists(hubfile, user_cookie, user_id)
 
     def create_new_record(
-        self, hubfile: Hubfile, user_cookie: str
+        self, hubfile: Hubfile, user_cookie: str, user_id: int | None
     ) -> HubfileViewRecord:
-        return self.repository.create_new_record(
-            hubfile=hubfile, user_cookie=user_cookie
-        )
+        return self.repository.create_new_record(hubfile, user_cookie, user_id)
 
-    def create_cookie(self, hubfile: Hubfile) -> str:
-        user_cookie = request.cookies.get("file_view_cookie")
-        if not user_cookie:
-            user_cookie = str(uuid.uuid4())
+    def create_cookie(self, hubfile: Hubfile, visitor: Visitor | None = None) -> str:
+        """Count a visit of ``hubfile`` once per visitor (the one of the
+        current request by default), and answer the cookie to know them by."""
+        if visitor is None:
+            visitor = current_visitor("file_view_cookie")
+        user_cookie = visitor.cookie or str(uuid.uuid4())
 
-        existing = self.the_record_exists(hubfile=hubfile, user_cookie=user_cookie)
-        if not existing:
-            self.create_new_record(hubfile=hubfile, user_cookie=user_cookie)
+        if not self.the_record_exists(hubfile, user_cookie, visitor.user_id):
+            self.create_new_record(hubfile, user_cookie, visitor.user_id)
             # The statistics listen for this signal rather than being counted here.
             hubfile_viewed.send(current_app._get_current_object(), hubfile=hubfile)
 
